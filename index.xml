@@ -1,5 +1,309 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers">
+<index version="1" name="Blind Producers" commit="a65f1f62fd649271686c69af68cea32e01c824e4">
+  <category name="Bass">
+    <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Splits off the low band and adds two generators to it: Fundamental at the original pitch and Octave down an octave below it. The generators run on the mono low band.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Crossover sets the split from 20 to 200 Hz, Slope its steepness from 12 to 120 dB/oct. The low band and the rest sum back to the input.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Linear phase delays the output by 200 ms plus one FFT block (221 ms at 48 kHz), which REAPER compensates. Minimum phase has no latency.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each generator has an amount, a brightness that moves its low-pass up to an octave either side of the crossover, and a distortion from clean (-100 %) through soft clipping (0 %) to added harmonics (100 %).\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Dry level scales the whole dry signal and Dry lows its low band. Generators sets the level of both generators, and Low cut adds a high-pass to them. Solo lows plays only the dry low band and the generators.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.1" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Renamed controls]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Bass/BP%20Bass%20Enhancer.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Sub Chain.jsfx" type="effect" desc="BP Sub Chain">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A sub bass chain in one plugin: drive, a steep low-pass, harmonics, two parallel layers and a two-band limiter. The input is summed to mono.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sub: clipping drive from hard to soft, then a 12 to 96 dB/oct low-pass with adjustable resonance.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Harmonics: adds harmonics that follow the sub's level, and a bell to cut or boost the harmonics' range.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Stereo harmonics: harmonics spread across the stereo field, kept mono below a set frequency, with a high cut.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Noise layer: the distorted sub plus white noise ring-modulated by the sub, through a steep low cut and an optional high cut.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Ring mod layer: the sub ring-modulated by a sine from 20 Hz to 5 kHz, through a steep low cut.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Output: the mix splits into two bands, each with its own gain, limiter ceiling and release, and the low band ends in a clipper. The noise distortion and the clipper can run at 2x or 4x oversampling. The limiters look ahead 5 ms, which REAPER compensates.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Bass/BP%20Sub%20Chain.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Dynamics">
+    <reapack name="BP Band Clipper.jsfx" type="effect" desc="BP Band Clipper">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Splits a track into low, mid and high bands, or keeps it as one, and clips each band to the ceiling, from hard to soft. Delta plays only what the clipping removes, band by band. An output clipper catches the peaks the bands make when they add up. The clipping runs at 2, 4 or 8 times the sample rate.\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Band%20Clipper.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Carve.jsfx" type="effect" desc="BP Carve">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Cuts resonances as they happen, and makes room for another track by dipping the frequencies that track is using.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Resonances: raise Depth for stronger cuts, lower Threshold to catch smaller peaks, and set Sharpness for broad smoothing (low) or narrow peaks (high). Listen set to Removed plays only what the plugin takes out.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Making room: send the other track to channels 3 and 4 of this track, which needs 4 channels. For ducking only, set Depth to 0.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Carve.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Ducker.jsfx" type="effect" desc="BP Ducker">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Ducks a track on every hit of a sidechain, of the track itself or of MIDI notes. A volume curve shapes each duck, a second curve can duck the low band on its own, and Follow ring-modulates the track with the sidechain.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sidechain: send the kick to channels 3 and 4 of this track, which needs 4 channels. Set Trigger to Main input to duck on the track's own hits, or to MIDI notes to duck on every note-on.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Learned curve: set Curve mode to Learn and play a few bars of the kick. Nothing is ducked while it learns. Then set Curve mode to Match: both curves follow the kick until it has faded. Volume scale and Sub scale change each curve's length.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Ducker.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Lift.jsfx" type="effect" desc="BP Lift">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Upward compressor, in three bands or one. The quiet parts are raised, so details, tails and room sound come up while the peaks stay where they are.\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Lift.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Transient Shaper.jsfx" type="effect" desc="BP Transient Shaper">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Splits each hit into its transient and its body and sets the level of each, in three bands or one. Attack sets how long a hit counts as transient. Delta plays only what the plugin changes, band by band. Auto gain keeps the average level close to the input's.\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Transient%20Shaper.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Experimental">
+    <reapack name="BP Reverse Reverb.jsfx" type="effect" desc="BP Reverse Reverb">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Plays a reverse reverb swell before every item on its track. The swell rises into the item's first sound and fades out just after it, in sync with the project.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Select the track that holds the items and run Track: Prevent track media buffering. Without it, swells in the first seconds after you press Play stay silent.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab At 100 % Dry/wet, the default, only the swells play: put it on a copy of the items' track or on a send.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each item needs at least 5 ms of silence before it.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Pre-echoes, a tempo-synced tremolo and a filter sweep can build into each item.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The latency is as long as the swell, up to 5.3 s at 48 kHz, so don't monitor live input through it.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.3" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Experimental/BP%20Reverse%20Reverb.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Filter">
+    <reapack name="BP Smear.jsfx" type="effect" desc="BP Smear">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Delays each frequency by its own amount, so a click comes out as a chirp: laser-like allpass smears, sweeps, rising or falling echoes and scattered textures.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Classic: a chain of allpass filters with no latency. Allpass stages sets the length of the chirp, Allpass frequency where it centres, and Allpass Q how narrow it rings.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Spectral: adds a delay for each octave band, Scatter, Stereo spread, note tuning with harmonics, and Feedback with Shift per echo. Its latency of one FFT is compensated by REAPER.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.1" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Renamed controls]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Filter/BP%20Smear.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="OneKnobPlugins/Washout">
+    <reapack name="BP Dotted Telephone Flutter.jsfx" type="effect" desc="BP Dotted Telephone Flutter">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Washes a sound out with one knob, Wash, and keeps it about as loud as the dry sound. At 0 % the sound passes unchanged. Raising Wash:\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab fades in a dotted-eighth delay, synced to the tempo, and a reverb whose decay grows from 1.7 to 9 s\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab narrows the sound to a telephone band, 420 Hz to 2.5 kHz at 100 %\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab deepens a falling-saw tremolo and slows it from 16 to 2.5 Hz\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab from 72 %, sweeps a flanger upward\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/OneKnobPlugins/Washout/BP%20Dotted%20Telephone%20Flutter.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Pitch">
+    <reapack name="BP Live Tune.jsfx" type="effect" desc="BP Live Tune">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Real-time pitch correction for vocals and monophonic instruments.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Corrects to the nearest note of a key and scale, or to the notes held on its MIDI input. Each note can follow the scale, be turned on or off, or be left free.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Correction time sets how fast a note reaches its target, Sustain drift slows the correction of sustained notes, and Pass-through leaves notes sung far from a target uncorrected.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sung vibrato scales the singer's own vibrato; Vibrato depth, rate and delay add one.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Formants are kept when shifting (Preserve formants) and can be shifted on their own.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Latency depends on Pitch range (6 to 25 ms at 48 kHz) and is compensated by REAPER.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.3" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Renamed controls]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Pitch/BP%20Live%20Tune.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Remap.jsfx" type="effect" desc="BP Remap">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Moves every note in polyphonic audio to new pitches, keeping each note's harmonics with it.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Snaps notes to a key and scale (21 scales and chords) or to the notes held on its MIDI input. MIDI can also gate the audio, letting only the held notes through.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each pitch class can move to another class, be muted or be kept as it is.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Expression keeps part of each note's own detune and vibrato, Correct attacks corrects notes from their first moment, and Portamento slides a note to a new target.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tone balance sets the balance between the pitched part and the rest (noise, transients); above 50 % the pitched part turns into pure sine waves. Simplify sets how many notes are told apart at once.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab A note range, or Mid band only, limits what changes, so the sub and the top can keep their pitch.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Latency is 4096 samples at 44.1 and 48 kHz with Resolution at Medium, compensated by REAPER.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.2" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Renamed controls]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Pitch/BP%20Remap.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Scripts/Utilities">
+    <reapack name="BP Beat Arranger.lua" type="script" desc="BP Beat Arranger">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Turns a loop into a full song. You lay out the sections, choose which tracks play in each one, where they come in or stop, and whether they play reversed or transposed. The script copies the loop's items into those sections and creates a region for each. It speaks through OSARA and works entirely from the keyboard.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Make a time selection around your loop, or select its items, then run the script.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The keys are listed in BP Beat Arranger README.md, installed beside the script.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source main="main">https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Scripts/Utilities/BP%20Beat%20Arranger.lua</source>
+        <source file="BP Beat Arranger README.md">https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Scripts/Utilities/BP%20Beat%20Arranger%20README.md</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Space">
+    <reapack name="BP Alloy.jsfx" type="effect" desc="BP Alloy">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A parallel reverb that puts sounds in a room, with a second, metallic reverb that rings in key.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Room: a 16-line room reverb with early reflections, from a small booth to a large hall.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Metal: eight tuned resonators ring at the notes of a key and chord, or of a chord on a free pitch in Hz, from harmonic partials to the clang of a metal bar. In Key and chord, MIDI notes on the plugin's input can take over the tuning, so the ringing follows the bassline. Strike sets how hard hits excite the metal, and Metal into room places the ringing in the room.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The wet signal goes through a 48 dB/oct low cut and an optional high cut, and can duck under the dry signal. Pre-delay is set in milliseconds or note values.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Space/BP%20Alloy.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Glacier.jsfx" type="effect" desc="BP Glacier">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A lush, modulated reverb that goes from a tight room to endless soundscapes, with Freeze to hold the tail.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The granular section, off by default, plays grains from the reverb tail or the input: pitched, reversed and scattered across the stereo field, and fed back into the reverb if you want clouds that build on themselves.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Space/BP%20Glacier.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Time">
+    <reapack name="BP Tape Stop.jsfx" type="effect" desc="BP Tape Stop">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Slows a track down like a stopping tape or turntable. Automate Playrate and the envelope is the stop curve. A long sinc interpolator keeps the highs clean as the pitch drops.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tape stop: ramp Playrate from 100 % down to 0 %, then jump back to 100 % where the music returns.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tape start: jump to 0 % and ramp up to 100 %.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Resync at 100%: On crossfades back in time with the track when Playrate reaches 100 %. Off keeps the lag.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Time/BP%20Tape%20Stop.jsfx</source>
+      </version>
+    </reapack>
+  </category>
   <metadata>
     <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
