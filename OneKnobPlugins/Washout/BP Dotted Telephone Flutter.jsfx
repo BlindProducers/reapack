@@ -1,0 +1,248 @@
+desc:BP Dotted Telephone Flutter
+author: Blind Producers
+version: 1.0
+tags: washout wash one-knob delay reverb telephone flanger tremolo transition
+changelog:
+  Initial release
+about:
+  Washes a sound out with one knob, Wash, and keeps it about as loud as the dry sound. At 0 % the sound passes unchanged. Raising Wash:
+  - fades in a dotted-eighth delay, synced to the tempo, and a reverb whose decay grows from 1.7 to 9 s
+  - narrows the sound to a telephone band, 420 Hz to 2.5 kHz at 100 %
+  - deepens a falling-saw tremolo and slows it from 16 to 2.5 Hz
+  - from 72 %, sweeps a flanger upward
+
+slider1:wash=0<0,100,0.1>Wash (%)
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow: dotted-eighth delay -> reverb -> mix -> telephone band-pass -> flanger -> tremolo
+// -> make-up gain -> soft ceiling. Wash moves every stage at once.
+//
+// Delay: dual mono, 3/4 of a beat. Repeats are band-passed (one-pole high-pass 240 to 590 Hz, low-pass
+// 4.8 to 2.2 kHz) with feedback 28 to 73 %. The input fades into it over the first 71 % of Wash.
+// Reverb: the input plus the delay's repeats pass four Schroeder allpasses per channel into an
+// eight-line feedback delay network (44 to 128 ms lines, each modulated by up to 0.64 ms at 0.11 to
+// 0.27 Hz, one-pole damping 5.2 to 2.8 kHz, Hadamard feedback, decay 1.7 to 9 s).
+// Mix: dry 100 to 16 %, delay 0 to 68 %, reverb 0 to 82 %. A one-pole high-pass (25 to 420 Hz) and
+// low-pass (19 to 2.5 kHz) then narrow the whole sum; they fade in over the first 67 %.
+// Flanger, from 72 %: a fixed delay that shortens from 5.5 to 0.65 ms, feedback -70 %, wet signal
+// inverted (35 % at 100 %), so the comb's peaks sit at odd multiples of 1 / (2 x delay) and rise.
+// Tremolo: a falling saw, depth 0 to 96 %, 16 to 2.5 Hz, the same on both channels.
+// Make-up gain: the median level lost at each Wash value, measured as integrated loudness (BS.1770)
+// on pink noise and six music signals, interpolated in dB every 5 % (mk below). Bass-heavy sounds
+// lose more in the telephone band and come out quieter than the dry sound at high Wash.
+// Soft ceiling: above 0.8, a tanh knee that never passes 0 dBFS, faded in over the first 25 %.
+//
+// Wash is smoothed (9 Hz). Coefficients follow it every 16 samples (32 at 88.2 and 96 kHz, 64 at
+// 176.4 and 192 kHz); gains ramp linearly in between. At 0 % nothing runs and the input passes
+// unchanged; leaving 0 % clears the delays and the reverb.
+
+function pole(hz) (1 - exp(-2 * $pi * hz / srate));
+function smoothstep(v) (v = max(0, min(1, v)); v * v * (3 - 2 * v));
+
+// Reads `d` samples behind write position `wp` of a ring buffer, linearly interpolated.
+function tap(buf, len, wp, d) local(p, i, f) (
+  p = wp - d; p < 0 ? p += len;
+  i = floor(p); f = p - i;
+  buf[i] * (1 - f) + buf[i + 1 < len ? i + 1 : 0] * f;
+);
+
+// Schroeder allpass, gain 0.57.
+function ap_init(ms) instance(buf len pos) (
+  len = max(3, floor(srate * ms * 0.001)); buf = mem; pos = 0; mem += len;
+);
+function allpass(v) instance(buf len pos) local(w) (
+  w = buf[pos] - 0.57 * v;
+  buf[pos] = v + 0.57 * w;
+  (pos += 1) >= len ? pos = 0;
+  w;
+);
+
+// One line of the feedback delay network: k sets its modulation depth, rate and phase.
+function line_init(ms, k) instance(buf len pos dly dep ph inc) (
+  len = ceil(srate * (ms + 2) * 0.001) + 4; buf = mem; pos = 0; mem += len;
+  dly = ms * 0.001 * srate;
+  dep = (0.32 + 0.045 * k) * 0.001 * srate;
+  ph = k * 0.137; inc = (0.11 + 0.023 * k) / srate;
+);
+// Decay gain for rt_k = ln(0.001) / (decay time x srate), with the Hadamard matrix's 1/sqrt(8).
+function line_gain(rt_k) instance(dly g) (g = exp(dly * rt_k) * 0.353553390593274);
+function line_read() instance(buf len pos dly dep ph inc lp) local(v) (
+  (ph += inc) >= 1 ? ph -= 1;
+  v = tap(buf, len, pos, dly + dep * sin(2 * $pi * ph));
+  lp += rv_damp * (v - lp);
+  v;
+);
+function line_write(v) instance(buf len pos) (
+  buf[pos] = v;
+  (pos += 1) >= len ? pos = 0;
+);
+
+// Soft ceiling: unchanged up to 0.8, then a tanh knee that never passes 1.
+function soft_clip(v) local(a) (
+  a = abs(v);
+  a > 0.8 ? sign(v) * (0.8 + 0.2 * (1 - 2 / (exp(10 * (a - 0.8)) + 1))) : v;
+);
+
+// Make-up gain, interpolated in dB from the table mk (one value every 5 % of Wash).
+function makeup(v) local(p, i) (
+  p = v * 20; i = min(19, floor(p));
+  pow(10, (mk[i] + (mk[i + 1] - mk[i]) * (p - i)) / 20);
+);
+
+// Everything Wash controls. Gains (_t) are reached by per-sample ramps.
+function update(v) local(s) (
+  s = smoothstep(v * 1.4);
+  send_t = s; rvsend_t = 0.22 * s;
+  dwet_t = 0.68 * pow(v, 0.85);
+  feed = 0.28 + 0.45 * v;
+  dhp = pole(240 + 350 * v); dlp = pole(min(srate * 0.43, 4800 - 2600 * v));
+  rv_damp = pole(min(srate * 0.43, 5200 - 2400 * v));
+  s = log(0.001) / (srate * (1.7 + 7.3 * v));
+  fd0.line_gain(s); fd1.line_gain(s); fd2.line_gain(s); fd3.line_gain(s);
+  fd4.line_gain(s); fd5.line_gain(s); fd6.line_gain(s); fd7.line_gain(s);
+  core_t = 1 - 0.84 * smoothstep(v);
+  rw_t = 0.82 * pow(v, 1.25);
+  fhp = pole(25 * pow(420 / 25, v));
+  flp = pole(min(srate * 0.44, 19000 * pow(2500 / 19000, v)));
+  fmix_t = smoothstep(v * 1.5);
+  s = max(0, min(1, (v - 0.72) / 0.28));
+  fl_target = srate * 0.0055 * pow(0.00065 / 0.0055, s);
+  fla_t = smoothstep(s);
+  trem_inc = (16 - 13.5 * v) / srate;
+  depth_t = 0.96 * pow(v, 1.15);
+  out_t = makeup(v);
+  clip_amt = min(1, 4 * v);
+);
+
+function gains_snap() (
+  send = send_t; rvsend = rvsend_t; dwet = dwet_t; core = core_t; rw = rw_t;
+  fmix = fmix_t; fla = fla_t; depth = depth_t; outg = out_t;
+);
+
+function gains_ramp() (
+  send_i = (send_t - send) * ictl; rvsend_i = (rvsend_t - rvsend) * ictl;
+  dwet_i = (dwet_t - dwet) * ictl; core_i = (core_t - core) * ictl;
+  rw_i = (rw_t - rw) * ictl; fmix_i = (fmix_t - fmix) * ictl;
+  fla_i = (fla_t - fla) * ictl; depth_i = (depth_t - depth) * ictl;
+  outg_i = (out_t - outg) * ictl;
+);
+
+// Clears the delays, the reverb and every filter when Wash leaves 0.
+function wake() (
+  memset(buf0, 0, mem - buf0);
+  dhL = dhR = dfL = dfR = hL = hR = fL = fR = 0;
+  fd0.lp = fd1.lp = fd2.lp = fd3.lp = fd4.lp = fd5.lp = fd6.lp = fd7.lp = 0;
+  dtime = dtarget; fl_time = fl_target; saw = 1; ph = 0;
+  cnt = 0; idle = 0;
+);
+
+// Make-up gain in dB at Wash 0, 5, 10 ... 100 %.
+mk = 0;
+mk[0] = 0.0; mk[1] = 0.2; mk[2] = 0.5; mk[3] = 1.0; mk[4] = 1.5; mk[5] = 2.3; mk[6] = 3.0;
+mk[7] = 3.9; mk[8] = 4.9; mk[9] = 5.9; mk[10] = 6.8; mk[11] = 7.6; mk[12] = 8.3; mk[13] = 8.9;
+mk[14] = 9.4; mk[15] = 10.0; mk[16] = 10.7; mk[17] = 11.9; mk[18] = 13.1; mk[19] = 13.9; mk[20] = 14.1;
+
+// Audio buffers: delay, flanger, allpasses (0-3 left, 4-7 right), FDN lines.
+buf0 = mem = 32;
+dn = ceil(srate * 2.25) + 4;     // a dotted eighth at 20 BPM
+fl_n = ceil(srate * 0.012) + 4;
+dl = mem; dr = dl + dn; fll = dr + dn; flr = fll + fl_n; mem = flr + fl_n;
+ap0.ap_init(4.7); ap1.ap_init(8.3); ap2.ap_init(12.1); ap3.ap_init(17.3);
+ap4.ap_init(5.3); ap5.ap_init(9.7); ap6.ap_init(13.7); ap7.ap_init(19.1);
+fd0.line_init(43.7, 0); fd1.line_init(53.3, 1); fd2.line_init(61.7, 2); fd3.line_init(71.9, 3);
+fd4.line_init(83.3, 4); fd5.line_init(97.1, 5); fd6.line_init(109.7, 6); fd7.line_init(127.9, 7);
+freembuf(mem);
+
+ctl_n = 16 * max(1, floor(srate / 44100));   // control-rate period in samples
+ictl = 1 / ctl_n;
+ctl_sm = 1 - exp(-2 * $pi * 9 * ctl_n / srate);
+dsm = pole(2); psm = pole(150); fl_sm = pole(12);
+adn = pow(10, -20);
+dsnap = 1;   // tempo isn't valid in @init: the first @block sets the delay time
+macro = target = wash * 0.01;
+update(macro); gains_snap(); gains_ramp();
+wake();
+idle = macro == 0;
+
+@slider
+target = wash * 0.01;
+
+@block
+dtarget = min(dn - 2, srate * 45 / max(20, tempo));   // dotted eighth: 3/4 of a beat
+dsnap ? (dtime = dtarget; dsnap = 0;);
+idle && target != 0 ? wake();
+
+@sample
+!idle ? (
+  (cnt -= 1) <= 0 ? (
+    cnt = ctl_n;
+    gains_snap();
+    macro != target ? (
+      macro += (target - macro) * ctl_sm;
+      abs(target - macro) < 0.00001 ? macro = target;
+      update(macro);
+    ) : (
+      macro == 0 ? idle = 1;
+    );
+    gains_ramp();
+  );
+  send += send_i; rvsend += rvsend_i; dwet += dwet_i; core += core_i; rw += rw_i;
+  fmix += fmix_i; fla += fla_i; depth += depth_i; outg += outg_i;
+
+  // A tiny signal at the Nyquist frequency keeps the feedback paths out of denormals.
+  adn = -adn;
+  inL = spl0 + adn; inR = spl1 + adn;
+
+  // Delay; only the repeats are band-passed.
+  dtime += (dtarget - dtime) * dsm;
+  tL = tap(dl, dn, wp, dtime); tR = tap(dr, dn, wp, dtime);
+  dhL += dhp * (tL - dhL); dhR += dhp * (tR - dhR);
+  dfL += dlp * (tL - dhL - dfL); dfR += dlp * (tR - dhR - dfR);
+  dl[wp] = inL * send + dfL * feed; dr[wp] = inR * send + dfR * feed;
+  (wp += 1) >= dn ? wp = 0;
+
+  // Reverb.
+  rvL = ap3.allpass(ap2.allpass(ap1.allpass(ap0.allpass(inL + dfL * dwet))));
+  rvR = ap7.allpass(ap6.allpass(ap5.allpass(ap4.allpass(inR + dfR * dwet))));
+  v0 = fd0.line_read(); v1 = fd1.line_read(); v2 = fd2.line_read(); v3 = fd3.line_read();
+  v4 = fd4.line_read(); v5 = fd5.line_read(); v6 = fd6.line_read(); v7 = fd7.line_read();
+  rL = (v0 - v1 + v2 - v3 - v4 + v5 - v6 + v7) * 0.353553390593274;
+  rR = (v0 - v1 - v2 + v3 + v4 - v5 - v6 + v7) * 0.353553390593274;
+  a0 = fd0.lp + fd1.lp; a1 = fd0.lp - fd1.lp; a2 = fd2.lp + fd3.lp; a3 = fd2.lp - fd3.lp;
+  a4 = fd4.lp + fd5.lp; a5 = fd4.lp - fd5.lp; a6 = fd6.lp + fd7.lp; a7 = fd6.lp - fd7.lp;
+  b0 = a0 + a2; b2 = a0 - a2; b1 = a1 + a3; b3 = a1 - a3;
+  b4 = a4 + a6; b6 = a4 - a6; b5 = a5 + a7; b7 = a5 - a7;
+  s = rvsend * (rvL + rvR); d = rvsend * (rvL - rvR);
+  fd0.line_write(s + fd0.g * (b0 + b4)); fd1.line_write(fd1.g * (b1 + b5) - s);
+  fd2.line_write(d + fd2.g * (b2 + b6)); fd3.line_write(fd3.g * (b3 + b7) - d);
+  fd4.line_write(fd4.g * (b0 - b4) - d); fd5.line_write(d + fd5.g * (b1 - b5));
+  fd6.line_write(fd6.g * (b2 - b6) - s); fd7.line_write(s + fd7.g * (b3 - b7));
+
+  // Mix, then the telephone band-pass over all of it.
+  yL = core * inL + dwet * dfL + rw * rL; yR = core * inR + dwet * dfR + rw * rR;
+  hL += fhp * (yL - hL); hR += fhp * (yR - hR);
+  fL += flp * (yL - hL - fL); fR += flp * (yR - hR - fR);
+  yL += (fL - yL) * fmix; yR += (fR - yR) * fmix;
+
+  // Flanger.
+  fl_time += (fl_target - fl_time) * fl_sm;
+  tL = tap(fll, fl_n, fwp, fl_time); tR = tap(flr, fl_n, fwp, fl_time);
+  fll[fwp] = yL - 0.7 * fla * tL; flr[fwp] = yR - 0.7 * fla * tR;
+  (fwp += 1) >= fl_n ? fwp = 0;
+  yL = yL * (1 - 0.35 * fla) - 0.35 * fla * tL; yR = yR * (1 - 0.35 * fla) - 0.35 * fla * tR;
+
+  // Tremolo and make-up gain.
+  (ph += trem_inc) >= 1 ? ph -= 1;
+  saw += psm * (1 - ph - saw);
+  g = (1 - depth + depth * saw) * outg;
+  yL *= g; yR *= g;
+
+  abs(yL) > 0.8 ? yL += clip_amt * (soft_clip(yL) - yL);
+  abs(yR) > 0.8 ? yR += clip_amt * (soft_clip(yR) - yR);
+  spl0 = yL; spl1 = yR;
+);

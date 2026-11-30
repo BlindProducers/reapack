@@ -1,0 +1,243 @@
+desc:BP Transient Shaper
+author: Blind Producers
+version: 1.0
+tags: dynamics transient shaper multiband attack sustain
+changelog:
+  Initial release
+about:
+  Splits each hit into its transient and its body and sets the level of each, in three bands or one.
+  Attack sets how long a hit counts as transient. Delta plays only what the plugin changes, band by
+  band. Auto gain keeps the average level close to the input's.
+
+slider1:single=0<0,1,1{Multiband,Single band}>Mode
+slider2:tlo=0<-24,24,0.1>Low transient (dB)
+slider3:blo=0<-24,24,0.1>Low body (dB)
+slider4:tmi=0<-24,24,0.1>Mid transient (dB)
+slider5:bmi=0<-24,24,0.1>Mid body (dB)
+slider6:thi=0<-24,24,0.1>High transient (dB)
+slider7:bhi=0<-24,24,0.1>High body (dB)
+slider8:tsb=0<-24,24,0.1>Transient (dB)
+slider9:bsb=0<-24,24,0.1>Body (dB)
+slider10:att_ms=15<1,200,0.1:log>Attack (ms)
+slider11:delta=0<0,4,1{Off,Low,Mid,High,All}>Delta
+slider12:dsb=0<0,1,1{Off,On}>Delta
+slider13:auto=0<0,1,1{Off,On}>Auto gain
+slider14:mix=100<0,100,0.1>Mix (%)
+slider15:out_db=0<-24,24,0.1>Output (dB)
+slider16:fxlo=120<40,1000,1:log>Low-mid crossover (Hz)
+slider17:fxhi=2500<1000,16000,1:log>Mid-high crossover (Hz)
+
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// Signal flow, per channel: split into three bands with Linkwitz-Riley crossovers (24 dB per octave) and
+// delay each band by LA (1 ms). Each band's level, the peak of both channels before the delay, drives two
+// followers: fast follows the level, slow rises toward it over the Attack time, starting when the delayed
+// hit is heard. The transient share of the band is 1 - slow / fast, so a hit starts almost all transient
+// and turns into body as slow catches up. The band's gain moves between its body and transient gains by
+// that share. Single band does the same with the whole signal.
+LA = max(1, floor(0.001 * srate + 0.5));
+pdc_delay = LA;
+pdc_bot_ch = 0;
+pdc_top_ch = 2;
+
+SQ2 = sqrt(2);
+ATT = exp(-5 / LA);                  // a rising transient share reaches its value within LA
+SM = 1 - exp(-1 / (0.02 * srate));   // gains, Mix and Output glide over about 20 ms
+AGC = 1 - exp(-1 / srate);           // auto gain averages the power over about 1 s
+AG_MIN = 1 / 16;                     // auto gain stays within 24 dB
+AG_MAX = 16;
+// A level less than 1 dB above slow is not a transient, so steady tones get the body gain alone; neither
+// is anything below LMIN (-100 dBFS).
+DBAND = 10 ^ (1 / 20);
+LMIN = 0.00001;
+QUIET_MAX = floor(0.2 * srate) + LA; // after 0.2 s of silence, the input passes through unprocessed
+// Peak hold before the fast follower's release, in samples: low band and single band, mid band, high band.
+// Each is longer than half a period of the lowest frequencies the band holds, including the spill from the
+// band below, so a steady tone gives a steady level.
+HW0 = max(1, floor(0.015 * srate)); RF0 = exp(-1 / HW0);
+HW1 = max(1, floor(0.01 * srate));  RF1 = exp(-1 / HW1);
+HW2 = max(1, floor(0.001 * srate)); RF2 = exp(-1 / HW2);
+
+// Memory: six delay lines of LA samples (low, mid and high, left then right), then from FAST_DL three of
+// the low, mid and high bands' fast levels. Single band uses the low band's lines. With no @serialize,
+// REAPER zeroes memory and variables before each @init.
+FAST_DL = 6 * LA;
+first = 1;
+last_single = -1;
+
+// Two-pole state-variable filters (trapezoidal), Butterworth damping, at the two crossover frequencies.
+function svf1(x) instance(ic1, ic2, lp, bp, hp) local(v1, v2, v3)
+(
+  v3 = x - ic2;
+  v1 = X1A * ic1 + X1B * v3;
+  v2 = ic2 + X1B * ic1 + X1C * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+  lp = v2; bp = v1; hp = x - SQ2 * v1 - v2;
+);
+
+function svf2(x) instance(ic1, ic2, lp, bp, hp) local(v1, v2, v3)
+(
+  v3 = x - ic2;
+  v1 = X2A * ic1 + X2B * v3;
+  v2 = ic2 + X2B * ic1 + X2C * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+  lp = v2; bp = v1; hp = x - SQ2 * v1 - v2;
+);
+
+function xo_clear() instance(a, b, c, d, e, f, g)
+(
+  a.ic1 = a.ic2 = b.ic1 = b.ic2 = c.ic1 = c.ic2 = d.ic1 = d.ic2 = 0;
+  e.ic1 = e.ic2 = f.ic1 = f.ic2 = g.ic1 = g.ic2 = 0;
+);
+
+// Three Linkwitz-Riley bands. The low band also gets the allpass of the mid-high crossover, so the
+// bands sum to an allpass of the input.
+function split(x) instance(a, b, c, d, e, f, g, lo, mi, hi)
+(
+  a.svf1(x);
+  b.svf1(a.lp);
+  c.svf1(a.hp);
+  d.svf2(b.lp);
+  lo = b.lp - 2 * SQ2 * d.bp;
+  e.svf2(c.hp);
+  f.svf2(e.lp);
+  g.svf2(e.hp);
+  mi = f.lp;
+  hi = g.hp;
+);
+
+// Transient share (0 to 1) of a band with level e. m1 is the current hold window's peak and m2 the last
+// one's; fast releases with rf. slow rises with AC toward fast as it was LA samples ago (kept at fb), so it
+// starts rising when the delayed hit is heard, and follows it down at once. A rising share glides with ATT,
+// so the gain is there when the hit arrives; a falling one follows at once.
+function follow(e, hw, rf, fb) instance(m1, m2, cnt, fast, slow, ts) local(t, fd)
+(
+  m1 = max(m1, e);
+  (cnt += 1) >= hw ? (
+    m2 = m1;
+    m1 = 0;
+    cnt = 0;
+  );
+  fast = max(max(m1, m2), fast * rf);
+  fd = fb[wp];
+  fb[wp] = fast;
+  slow = fd < slow ? fd : slow + (fd - slow) * AC;
+  t = fast > LMIN ? 1 - DBAND * slow / fast : 0;
+  t < 0 ? (t = 0);
+  ts = t > ts ? t + (ts - t) * ATT : t;
+);
+
+function follow_clear() instance(m1, m2, cnt, fast, slow, ts)
+(
+  m1 = m2 = cnt = fast = slow = ts = 0;
+);
+
+@slider
+// A new mode starts from cleared filters and empty delay lines, so for 1 ms it plays silence instead of
+// what is left from the other mode.
+single != last_single ? (
+  last_single >= 0 ? (
+    memset(0, 0, 9 * LA);
+    f0.follow_clear(); f1.follow_clear(); f2.follow_clear(); fsb.follow_clear();
+    xl.xo_clear(); xr.xo_clear();
+  );
+  last_single = single;
+);
+// Single band shows its Transient, Body and Delta; multiband shows the band controls, its Delta and the
+// crossovers.
+slider_show(2 + 4 + 8 + 16 + 32 + 64 + 1024 + 32768 + 65536, single ? 0 : 1);   // sliders 2-7, 11, 16, 17
+slider_show(128 + 256 + 2048, single ? 1 : 0);                                  // sliders 8, 9, 12
+g = tan($pi * min(max(fxlo, 20), 1000) / srate);
+X1A = 1 / (1 + g * (g + SQ2)); X1B = g * X1A; X1C = g * X1B;
+g = tan($pi * min(min(max(fxhi, 1000), 16000), 0.45 * srate) / srate);
+X2A = 1 / (1 + g * (g + SQ2)); X2B = g * X2A; X2C = g * X2B;
+AC = 1 - exp(-1 / (max(att_ms, 0.1) * 0.001 * srate));
+
+lt0t = 10 ^ (tlo / 20); lb0t = 10 ^ (blo / 20);
+lt1t = 10 ^ (tmi / 20); lb1t = 10 ^ (bmi / 20);
+lt2t = 10 ^ (thi / 20); lb2t = 10 ^ (bhi / 20);
+stt = 10 ^ (tsb / 20);  sbt = 10 ^ (bsb / 20);
+mxt = min(max(mix / 100, 0), 1);
+ogt = 10 ^ (out_db / 20);
+first ? (
+  lt0 = lt0t; lb0 = lb0t; lt1 = lt1t; lb1 = lb1t; lt2 = lt2t; lb2 = lb2t; st = stt; sb = sbt;
+  mx = mxt; og = ogt;
+  first = 0;
+) : (
+  moving = 1;
+);
+// What Delta plays: 0 nothing, 1, 2 or 3 the change in the low, mid or high band, 4 the whole change.
+dsel = single ? (dsb ? 4 : 0) : delta;
+
+@sample
+// EEL2's == is true within 0.00001, so anything below -100 dBFS counts as silence here.
+quiet = spl0 == 0 && spl1 == 0 ? quiet + 1 : 0;
+quiet <= QUIET_MAX ? (
+  moving ? (
+    lt0 += (lt0t - lt0) * SM; lb0 += (lb0t - lb0) * SM;
+    lt1 += (lt1t - lt1) * SM; lb1 += (lb1t - lb1) * SM;
+    lt2 += (lt2t - lt2) * SM; lb2 += (lb2t - lb2) * SM;
+    st += (stt - st) * SM; sb += (sbt - sb) * SM;
+    mx += (mxt - mx) * SM; og += (ogt - og) * SM;
+    abs(lt0t - lt0) + abs(lb0t - lb0) + abs(lt1t - lt1) + abs(lb1t - lb1) + abs(lt2t - lt2)
+      + abs(lb2t - lb2) + abs(stt - st) + abs(sbt - sb) + abs(mxt - mx) + abs(ogt - og) < 0.0000001 ? (
+      lt0 = lt0t; lb0 = lb0t; lt1 = lt1t; lb1 = lb1t; lt2 = lt2t; lb2 = lb2t; st = stt; sb = sbt;
+      mx = mxt; og = ogt;
+      moving = 0;
+    );
+  );
+
+  single ? (
+    g0 = sb + (st - sb) * fsb.follow(max(abs(spl0), abs(spl1)), HW0, RF0, FAST_DL);
+    dl0 = wp[0]; dr0 = wp[3 * LA];
+    wp[0] = spl0; wp[3 * LA] = spl1;
+    dryl = dl0; dryr = dr0;
+    wetl = g0 * dl0; wetr = g0 * dr0;
+  ) : (
+    xl.split(spl0);
+    xr.split(spl1);
+    g0 = lb0 + (lt0 - lb0) * f0.follow(max(abs(xl.lo), abs(xr.lo)), HW0, RF0, FAST_DL);
+    g1 = lb1 + (lt1 - lb1) * f1.follow(max(abs(xl.mi), abs(xr.mi)), HW1, RF1, FAST_DL + LA);
+    g2 = lb2 + (lt2 - lb2) * f2.follow(max(abs(xl.hi), abs(xr.hi)), HW2, RF2, FAST_DL + 2 * LA);
+    dl0 = wp[0]; dl1 = wp[LA]; dl2 = wp[2 * LA];
+    dr0 = wp[3 * LA]; dr1 = wp[4 * LA]; dr2 = wp[5 * LA];
+    wp[0] = xl.lo; wp[LA] = xl.mi; wp[2 * LA] = xl.hi;
+    wp[3 * LA] = xr.lo; wp[4 * LA] = xr.mi; wp[5 * LA] = xr.hi;
+    dryl = dl0 + dl1 + dl2; dryr = dr0 + dr1 + dr2;
+    wetl = g0 * dl0 + g1 * dl1 + g2 * dl2;
+    wetr = g0 * dr0 + g1 * dr1 + g2 * dr2;
+  );
+  wp += 1;
+  wp >= LA ? (wp = 0);
+
+  // Auto gain: the dry power over the wet power, both averaged over about 1 s.
+  pin += (dryl * dryl + dryr * dryr - pin) * AGC;
+  pout += (wetl * wetl + wetr * wetr - pout) * AGC;
+  comp = auto && pout > 0 ? min(max(sqrt(pin / pout), AG_MIN), AG_MAX) : 1;
+
+  outl = og * (dryl + mx * (comp * wetl - dryl));
+  outr = og * (dryr + mx * (comp * wetr - dryr));
+  dsel == 0 ? (
+    spl0 = outl; spl1 = outr;
+  ) : (
+  dsel == 4 ? (
+    spl0 = outl - dryl; spl1 = outr - dryr;
+  ) : (
+  dsel == 1 ? (
+    spl0 = og * (dl0 + mx * (comp * g0 * dl0 - dl0)) - dl0;
+    spl1 = og * (dr0 + mx * (comp * g0 * dr0 - dr0)) - dr0;
+  ) : (
+  dsel == 2 ? (
+    spl0 = og * (dl1 + mx * (comp * g1 * dl1 - dl1)) - dl1;
+    spl1 = og * (dr1 + mx * (comp * g1 * dr1 - dr1)) - dr1;
+  ) : (
+    spl0 = og * (dl2 + mx * (comp * g2 * dl2 - dl2)) - dl2;
+    spl1 = og * (dr2 + mx * (comp * g2 * dr2 - dr2)) - dr2;
+  ))));
+);

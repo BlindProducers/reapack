@@ -1,0 +1,634 @@
+desc:BP Sub Chain
+author: Blind Producers
+version: 1.0
+tags: sub bass dubstep distortion low-pass harmonics stereo noise ring-modulation multiband limiter clipper
+changelog:
+  Initial release
+about:
+  A sub bass chain in one plugin: drive, a steep low-pass, harmonics, two parallel layers and a two-band limiter. The input is summed to mono.
+  - Sub: clipping drive from hard to soft, then a 12 to 96 dB/oct low-pass with adjustable resonance.
+  - Harmonics: adds harmonics that follow the sub's level, and a bell to cut or boost the harmonics' range.
+  - Stereo harmonics: harmonics spread across the stereo field, kept mono below a set frequency, with a high cut.
+  - Noise layer: the distorted sub plus white noise ring-modulated by the sub, through a steep low cut and an optional high cut.
+  - Ring mod layer: the sub ring-modulated by a sine from 20 Hz to 5 kHz, through a steep low cut.
+  - Output: the mix splits into two bands, each with its own gain, limiter ceiling and release, and the low band ends in a clipper. The noise distortion and the clipper can run at 2x or 4x oversampling. The limiters look ahead 5 ms, which REAPER compensates.
+slider1:s_drive=13.7<0,36,0.1>Drive (dB)
+slider2:s_soft=50<0,100,1>Drive softness (%)
+slider3:s_lpf=126<40,1000,1:log>Low-pass (Hz)
+slider4:s_lpslope=4<0,4,1{12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct}>Low-pass slope
+slider5:s_lpres=30<0,100,1>Low-pass resonance (%)
+slider6:s_hadd=2<0,100,1>Add harmonics (%)
+slider7:s_bellg=-24<-24,12,0.1>Harmonics bell (dB)
+slider8:s_bellf=393<40,1000,1:log>Harmonics bell frequency (Hz)
+slider9:s_bellq=1.5<0.3,10,0.01:log>Harmonics bell Q
+slider10:s_sth=0<0,100,1>Stereo harmonics (%)
+slider11:s_stw=100<0,100,1>Stereo harmonics width (%)
+slider12:s_stmono=147<40,500,1:log>Mono below (Hz)
+slider13:s_sthc=649<300,10000,1:log>Stereo harmonics high cut (Hz)
+slider14:s_sub=0<-60,12,0.1>Sub level (dB)
+slider15:s_nlvl=-9.6<-60,12,0.1>Noise layer level (dB)
+slider16:s_ntype=0<0,2,1{Soft clip,Hard clip,Fold}>Noise layer distortion
+slider17:s_ndrive=12.6<0,48,0.1>Noise layer drive (dB)
+slider18:s_namt=12<-60,12,0.1>Noise amount (dB)
+slider19:s_nlc=695<50,5000,1:log>Noise layer low cut (Hz)
+slider20:s_nlcs=2<0,4,1{12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct}>Noise layer low cut slope
+slider21:s_nhcs=1<0,3,1{Off,12 dB/oct,24 dB/oct,48 dB/oct}>Noise layer high cut
+slider22:s_nhc=3835<1000,20000,1:log>Noise layer high cut (Hz)
+slider23:s_rlvl=-40.4<-60,12,0.1>Ring mod layer level (dB)
+slider24:s_rfreq=3649.5<20,5000,0.1:log>Ring mod frequency (Hz)
+slider25:s_rlc=1574<50,5000,1:log>Ring mod layer low cut (Hz)
+slider26:s_rlcs=4<0,4,1{12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct}>Ring mod layer low cut slope
+slider27:s_xover=120<40,500,1:log>Crossover (Hz)
+slider28:s_lgain=14.2<-12,24,0.1>Low band gain (dB)
+slider29:s_lceil=-1.2<-24,0,0.1>Low band ceiling (dB)
+slider30:s_lclip=0<0,24,0.1>Low band clipper drive (dB)
+slider31:s_lsoft=0<0,100,1>Low band clipper softness (%)
+slider32:s_lrel=300<10,2000,1:log>Low band release (ms)
+slider33:s_hgain=5.4<-24,24,0.1>High band gain (dB)
+slider34:s_hceil=-14<-40,0,0.1>High band ceiling (dB)
+slider35:s_hrel=60<5,1000,1:log>High band release (ms)
+slider36:s_out=-0.6<-24,12,0.1>Output (dB)
+slider37:s_os=2<0,2,1{Off,2x,4x}>Oversampling
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow
+//   (L + R) / 2 -> drive (knee clipper) -> steep low-pass -> + added harmonics -> harmonics bell = sub (mono)
+//   processed sub S = sub + stereo harmonics (generated from the low-passed sub, mono below a frequency)
+//   noise layer = distort(mid of S) + noise x S -> low cut -> optional high cut
+//   ring mod layer = sine x S -> low cut
+//   mix = sub level x S + noise layer + ring mod layer
+//   -> LR4 crossover: low band -> gain -> limiter -> clipper (oversampled, in a DC servo)
+//                     high band -> gain -> limiter -> delay matching the clipper's oversampling
+//   -> output gain
+ext_tail_size = -1;
+
+// Polyphase IIR half-band allpass coefficients (analysis/design.py):
+// 2x stage 6 coefficients, transition 0.04 (74 dB); 4x stage 4 coefficients, transition 0.15 (85 dB).
+hc0 = 0.06820407604505636; hc1 = 0.24027035797224575; hc2 = 0.4486762359260816;
+hc3 = 0.6411223671455486; hc4 = 0.799997563689929; hc5 = 0.9344822355347644;
+hq0 = 0.0606901310267914; hq1 = 0.22801137585234252; hq2 = 0.4743376599749033; hq3 = 0.795565477555427;
+
+// Memory
+ORDERS = 0;      // filter orders for the slope lists: 2, 4, 8, 12, 16
+SECS = 8;        // second-order sections per order
+BWK = 16;        // Butterworth 1/Q per order, 8 slots each (40)
+LPK = 64;        // 1/Q of the main low-pass sections (8)
+HDB = 80;        // high band delay, 8 per channel (16)
+PM = 96;         // added harmonics polynomial (7)
+PS = 104;        // stereo harmonics polynomial (7)
+LDB = 112;       // delay of the low clipper without oversampling, 8 per channel (16)
+MEM_LIMLO = 65536;  // limiter buffers, 20480 each
+MEM_LIMHI = 98304;
+
+i = 0;
+loop(5,
+  o = i === 0 ? 2 : i === 1 ? 4 : i === 2 ? 8 : i === 3 ? 12 : 16;
+  ORDERS[i] = o; SECS[i] = o / 2;
+  j = 0;
+  loop(o / 2, BWK[i * 8 + j] = 2 * cos($pi * (2 * j + 1) / (2 * o)); j += 1;);
+  i += 1;
+);
+
+// Chebyshev mixes as power-series coefficients: sum of w_n T_n(u) for n = 2..6
+function cheb_coefs(w2, w3, w4, w5, w6, dst) (
+  dst[0] = -w2 + w4 - w6;
+  dst[1] = -3 * w3 + 5 * w5;
+  dst[2] = 2 * w2 - 8 * w4 + 18 * w6;
+  dst[3] = 4 * w3 - 20 * w5;
+  dst[4] = 8 * w4 - 48 * w6;
+  dst[5] = 16 * w5;
+  dst[6] = 32 * w6;
+);
+cheb_coefs(0.8, 0.5, 0.3, 0.15, 0, PM);   // added harmonics: 2nd to 5th, falling
+cheb_coefs(0.35, 0.6, 0.5, 0.4, 0.3, PS); // stereo harmonics: weighted towards the 3rd to 6th
+pm0 = PM[0]; pm1 = PM[1]; pm2 = PM[2]; pm3 = PM[3]; pm4 = PM[4]; pm5 = PM[5];
+ps0 = PS[0]; ps1 = PS[1]; ps2 = PS[2]; ps3 = PS[3]; ps4 = PS[4]; ps5 = PS[5]; ps6 = PS[6];
+
+// Knee clipper: linear below k1, quadratic knee, 1 from k2 (k1 = 1 - k, k2 = 1 + k, ik = 1 / 4k)
+function kclip(x, k1, k2, ik) local(a) (
+  a = abs(x);
+  a <= k1 ? x : a >= k2 ? sign(x) : sign(x) * (a - (a - k1) * (a - k1) * ik);
+);
+
+// Trapezoidal state-variable filter section: g = tan(pi f / sr), k = 1 / Q. The coefficients move
+// towards their targets (gt, kt) every 16 samples, so automation doesn't click; k moves more slowly
+// because the high-pass output scales by it directly.
+function svf_target(g0, k0) instance(gt, kt) ( gt = g0; kt = k0; );
+function svf_step(a, b) instance(g, k, gt, kt, a1, b1, g2, gg2, c0, c1, c2, d1, d2) (
+  g += (gt - g) * a; k += (kt - k) * b;
+  a1 = 1 / (1 + g * (g + k)); b1 = a1 * (g + k); g2 = 2 * g; gg2 = g2 * g;
+  c0 = a1 * g * g; c1 = a1 * g; c2 = a1 * (1 + g * k); d1 = 2 * a1 - 1; d2 = 2 * c1;
+);
+function svf_zero() instance(ic1, ic2) ( ic1 = ic2 = 0; );
+// The outputs are written straight from the input and the state, which saves steps. With
+// v1 = a1 ic1 + a1 g (x - ic2) and v2 = ic2 + g v1: low-pass v2 = c0 x + c1 ic1 + c2 ic2,
+// high-pass x - k v1 - v2 = a1 (x - ic2) - b1 ic1, and the state moves to ic1 = 2 v1 - ic1, ic2 = 2 v2 - ic2.
+function svf_lp(x) instance(ic1, ic2, c0, c1, c2, d1, d2) local(y) (
+  y = c0 * x + c1 * ic1 + c2 * ic2;
+  ic1 = d1 * ic1 + d2 * (x - ic2);
+  ic2 = 2 * y - ic2;
+  y;
+);
+function svf_hp(x) instance(ic1, ic2, a1, b1, g2, gg2) local(y) (
+  y = a1 * (x - ic2) - b1 * ic1;
+  ic2 += g2 * ic1 + gg2 * y;
+  ic1 += g2 * y;
+  y;
+);
+// Low-pass output, high-pass output kept in hp
+function svf_both(x) instance(ic1, ic2, a1, b1, g2, gg2, c0, c1, c2, hp) local(y) (
+  y = c0 * x + c1 * ic1 + c2 * ic2;
+  hp = a1 * (x - ic2) - b1 * ic1;
+  ic2 += g2 * ic1 + gg2 * hp;
+  ic1 += g2 * hp;
+  y;
+);
+// Bell; m1 scales the output directly, so it is interpolated per sample (ms)
+function bell_set(f, db, q) instance(a1, a2, g2, m1) local(g, a, k) (
+  a = 10 ^ (db / 40);
+  g = tan($pi * min(f, 0.45 * srate) / srate);
+  k = 1 / (q * a);
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; g2 = 2 * g;
+  m1 = k * (a * a - 1);
+);
+function svf_bell(x) instance(ic1, ic2, a1, a2, g2, m1, ms) local(v1) (
+  v1 = a1 * ic1 + a2 * (x - ic2);
+  ic2 += g2 * v1;
+  ic1 = 2 * v1 - ic1;
+  ms += (m1 - ms) * bell_i;
+  x + ms * v1;
+);
+
+// Cascades of up to 8 sections sharing one frequency; kp points to the sections' 1/Q values.
+// The first n sections are active (n = 0, 1, 2, 4, 6 or 8). When n changes, the sections that
+// join or leave fade in or out along an S-curve over tr_len samples.
+function casc_target(f, kp, n) instance(ns, nt, tr, cx, nlo, nhi, up) local(g) (
+  g = tan($pi * min(f, 0.45 * srate) / srate);
+  this.s1.svf_target(g, n > 0 ? kp[0] : this.s1.kt);
+  this.s2.svf_target(g, n > 1 ? kp[1] : this.s2.kt);
+  this.s3.svf_target(g, n > 2 ? kp[2] : this.s3.kt);
+  this.s4.svf_target(g, n > 3 ? kp[3] : this.s4.kt);
+  this.s5.svf_target(g, n > 4 ? kp[4] : this.s5.kt);
+  this.s6.svf_target(g, n > 5 ? kp[5] : this.s6.kt);
+  this.s7.svf_target(g, n > 6 ? kp[6] : this.s7.kt);
+  this.s8.svf_target(g, n > 7 ? kp[7] : this.s8.kt);
+  n !== nt ? (
+    ns = nt;   // a fade still running is cut short
+    nlo = min(ns, n); nhi = max(ns, n); up = n > ns;
+    up ? (
+      nlo < 1 ? this.s1.svf_zero();
+      nlo < 2 && nhi > 1 ? this.s2.svf_zero();
+      nlo < 3 && nhi > 2 ? this.s3.svf_zero();
+      nlo < 4 && nhi > 3 ? this.s4.svf_zero();
+      nlo < 5 && nhi > 4 ? this.s5.svf_zero();
+      nlo < 6 && nhi > 5 ? this.s6.svf_zero();
+      nlo < 7 && nhi > 6 ? this.s7.svf_zero();
+      nhi > 7 ? this.s8.svf_zero();
+    );
+    nt = n; cx = 0; tr = tr_len;
+  );
+);
+function casc_step(a, b) (
+  this.s1.svf_step(a, b); this.s2.svf_step(a, b); this.s3.svf_step(a, b); this.s4.svf_step(a, b);
+  this.s5.svf_step(a, b); this.s6.svf_step(a, b); this.s7.svf_step(a, b); this.s8.svf_step(a, b);
+);
+function casc_snap() instance(ns, nt, tr) (
+  this.casc_step(1, 1); ns = nt; tr = 0;
+);
+// Section j's output while sections fade: fully on up to lo, faded by c up to hi, off above
+function mixs(x, y, j, c, lo, hi) ( j <= lo ? y : j <= hi ? x + c * (y - x) : x; );
+function casc_lp(x) instance(ns, nt, tr, cx, nlo, nhi, up) local(c) (
+  tr > 0 ? (
+    cx += tr_inc; c = cx * cx * (3 - 2 * cx); up ? 0 : c = 1 - c;
+    x = mixs(x, this.s1.svf_lp(x), 1, c, nlo, nhi);
+    x = mixs(x, this.s2.svf_lp(x), 2, c, nlo, nhi);
+    x = mixs(x, this.s3.svf_lp(x), 3, c, nlo, nhi);
+    x = mixs(x, this.s4.svf_lp(x), 4, c, nlo, nhi);
+    x = mixs(x, this.s5.svf_lp(x), 5, c, nlo, nhi);
+    x = mixs(x, this.s6.svf_lp(x), 6, c, nlo, nhi);
+    x = mixs(x, this.s7.svf_lp(x), 7, c, nlo, nhi);
+    x = mixs(x, this.s8.svf_lp(x), 8, c, nlo, nhi);
+    (tr -= 1) <= 0 ? ns = nt;
+    x;
+  ) : ns > 0 ? (
+    x = this.s1.svf_lp(x);
+    ns > 1 ? (
+      x = this.s2.svf_lp(x);
+      ns > 2 ? (
+        x = this.s4.svf_lp(this.s3.svf_lp(x));
+        ns > 4 ? (
+          x = this.s6.svf_lp(this.s5.svf_lp(x));
+          ns > 6 ? x = this.s8.svf_lp(this.s7.svf_lp(x));
+        );
+      );
+    );
+    x;
+  ) : x;
+);
+function casc_hp(x) instance(ns, nt, tr, cx, nlo, nhi, up) local(c) (
+  tr > 0 ? (
+    cx += tr_inc; c = cx * cx * (3 - 2 * cx); up ? 0 : c = 1 - c;
+    x = mixs(x, this.s1.svf_hp(x), 1, c, nlo, nhi);
+    x = mixs(x, this.s2.svf_hp(x), 2, c, nlo, nhi);
+    x = mixs(x, this.s3.svf_hp(x), 3, c, nlo, nhi);
+    x = mixs(x, this.s4.svf_hp(x), 4, c, nlo, nhi);
+    x = mixs(x, this.s5.svf_hp(x), 5, c, nlo, nhi);
+    x = mixs(x, this.s6.svf_hp(x), 6, c, nlo, nhi);
+    x = mixs(x, this.s7.svf_hp(x), 7, c, nlo, nhi);
+    x = mixs(x, this.s8.svf_hp(x), 8, c, nlo, nhi);
+    (tr -= 1) <= 0 ? ns = nt;
+    x;
+  ) : ns > 0 ? (
+    x = this.s1.svf_hp(x);
+    ns > 1 ? (
+      x = this.s2.svf_hp(x);
+      ns > 2 ? (
+        x = this.s4.svf_hp(this.s3.svf_hp(x));
+        ns > 4 ? (
+          x = this.s6.svf_hp(this.s5.svf_hp(x));
+          ns > 6 ? x = this.s8.svf_hp(this.s7.svf_hp(x));
+        );
+      );
+    );
+    x;
+  ) : x;
+);
+
+// Main low-pass: Butterworth pole angles scaled down for less ringing. Resonance r (0..1) sets the
+// highest section Q geometrically from 0.5 (no ringing) to Butterworth; the cutoff is renormalised
+// so the response stays -3 dB at the set frequency.
+function lp_design(oi, r) local(nord, m, thmax, qm, s, i, lo, hi, mid, x2, p) (
+  nord = ORDERS[oi]; m = nord / 2;
+  thmax = $pi * (2 * m - 1) / (2 * nord);
+  qm = 0.5 * (1 / cos(thmax)) ^ r;
+  s = acos(min(1, 1 / (2 * qm))) / thmax;
+  i = 0;
+  loop(m, LPK[i] = 2 * cos($pi * (2 * i + 1) / (2 * nord) * s); i += 1;);
+  lo = 0.01; hi = 1.5;
+  loop(32,
+    mid = 0.5 * (lo + hi); x2 = mid * mid; p = 1; i = 0;
+    loop(m, p *= (1 - x2) * (1 - x2) + x2 * LPK[i] * LPK[i]; i += 1;);
+    p < 2 ? lo = mid : hi = mid;
+  );
+  lp_x0 = 0.5 * (lo + hi);
+  lp_ns = m;
+);
+
+// Polyphase half-band up- and downsamplers (2x stage, 6 coefficients)
+function hb6_up(x) instance(xp, a0, a1, a2, b0, b1, b2, o0, o1) local(t, u) (
+  t = hc0 * (x - a0) + xp;
+  u = hc2 * (t - a1) + a0; a0 = t;
+  o0 = hc4 * (u - a2) + a1; a1 = u; a2 = o0;
+  t = hc1 * (x - b0) + xp;
+  u = hc3 * (t - b1) + b0; b0 = t;
+  o1 = hc5 * (u - b2) + b1; b1 = u; b2 = o1;
+  xp = x;
+);
+// e, o: the even and odd high-rate samples of one low-rate step
+function hb6_down(e, o) instance(xa, xb, a0, a1, a2, b0, b1, b2) local(t, u, p, q) (
+  t = hc0 * (o - a0) + xa; xa = o;
+  u = hc2 * (t - a1) + a0; a0 = t;
+  p = hc4 * (u - a2) + a1; a1 = u; a2 = p;
+  t = hc1 * (e - b0) + xb; xb = e;
+  u = hc3 * (t - b1) + b0; b0 = t;
+  q = hc5 * (u - b2) + b1; b1 = u; b2 = q;
+  0.5 * (p + q);
+);
+// 4x stage, 4 coefficients
+function hb4_up(x) instance(xp, a0, a1, b0, b1, o0, o1) local(t) (
+  t = hq0 * (x - a0) + xp;
+  o0 = hq2 * (t - a1) + a0; a0 = t; a1 = o0;
+  t = hq1 * (x - b0) + xp;
+  o1 = hq3 * (t - b1) + b0; b0 = t; b1 = o1;
+  xp = x;
+);
+function hb4_down(e, o) instance(xa, xb, a0, a1, b0, b1) local(t, p, q) (
+  t = hq0 * (o - a0) + xa; xa = o;
+  p = hq2 * (t - a1) + a0; a0 = t; a1 = p;
+  t = hq1 * (e - b0) + xb; xb = e;
+  q = hq3 * (t - b1) + b0; b0 = t; b1 = q;
+  0.5 * (p + q);
+);
+
+// Ring mod layer: the right low cut starts from the left one's state
+function ring_copy() (
+  rlc_r.ns = rlc_l.ns; rlc_r.nt = rlc_l.nt; rlc_r.tr = rlc_l.tr; rlc_r.cx = rlc_l.cx;
+  rlc_r.nlo = rlc_l.nlo; rlc_r.nhi = rlc_l.nhi; rlc_r.up = rlc_l.up;
+  rlc_r.s1.ic1 = rlc_l.s1.ic1; rlc_r.s1.ic2 = rlc_l.s1.ic2; rlc_r.s2.ic1 = rlc_l.s2.ic1; rlc_r.s2.ic2 = rlc_l.s2.ic2;
+  rlc_r.s3.ic1 = rlc_l.s3.ic1; rlc_r.s3.ic2 = rlc_l.s3.ic2; rlc_r.s4.ic1 = rlc_l.s4.ic1; rlc_r.s4.ic2 = rlc_l.s4.ic2;
+  rlc_r.s5.ic1 = rlc_l.s5.ic1; rlc_r.s5.ic2 = rlc_l.s5.ic2; rlc_r.s6.ic1 = rlc_l.s6.ic1; rlc_r.s6.ic2 = rlc_l.s6.ic2;
+  rlc_r.s7.ic1 = rlc_l.s7.ic1; rlc_r.s7.ic2 = rlc_l.s7.ic2; rlc_r.s8.ic1 = rlc_l.s8.ic1; rlc_r.s8.ic2 = rlc_l.s8.ic2;
+);
+
+// Noise layer distortion and low band clipper, at the oversampled rate
+function ndist(x) (
+  ntype === 0 ? kclip(x, 0, 2, 0.25) : ntype === 1 ? max(-1, min(1, x)) : sin(x * 0.5 * $pi);
+);
+function lclip(x) (
+  lo_c * kclip(x * lo_dc, lk1, lk2, lik);
+);
+function os_ndist(x) local(r0) (
+  os_f === 0 ? ndist(x) : os_f === 1 ? (
+    this.u1.hb6_up(x);
+    this.d1.hb6_down(ndist(this.u1.o0), ndist(this.u1.o1));
+  ) : (
+    this.u1.hb6_up(x);
+    this.u2.hb4_up(this.u1.o0);
+    r0 = this.d2.hb4_down(ndist(this.u2.o0), ndist(this.u2.o1));
+    this.u2.hb4_up(this.u1.o1);
+    this.d1.hb6_down(r0, this.d2.hb4_down(ndist(this.u2.o0), ndist(this.u2.o1)));
+  );
+);
+// The clipper sits in a DC servo: its input is shifted until the output averages zero, so clipping
+// an asymmetric waveform leaves no DC and the ceiling still holds. Below the ceiling this is a
+// 5 Hz first-order high-pass.
+// With 0 dB drive and a hard knee the clipper only trims the servo's small overshoot of the ceiling,
+// so it runs without oversampling, delayed by dos samples in dl to keep the latency. Switching
+// between the two fades along an S-curve over tr_len samples (lc_x, lc_c).
+function os_lclip(x, dl) instance(dco) local(r0, y, z) (
+  x -= dco;
+  os_f === 0 ? y = lclip(x) : (
+    lc_x > 0 ? (
+      y = os_f === 1 ? (
+        this.u1.hb6_up(x);
+        this.d1.hb6_down(lclip(this.u1.o0), lclip(this.u1.o1));
+      ) : (
+        this.u1.hb6_up(x);
+        this.u2.hb4_up(this.u1.o0);
+        r0 = this.d2.hb4_down(lclip(this.u2.o0), lclip(this.u2.o1));
+        this.u2.hb4_up(this.u1.o1);
+        this.d1.hb6_down(r0, this.d2.hb4_down(lclip(this.u2.o0), lclip(this.u2.o1)));
+      );
+    );
+    lc_x < 1 ? (
+      dl[hdp] = lclip(x);
+      z = dl[(hdp - dos) & 7];
+      y = lc_x > 0 ? z + lc_c * (y - z) : z;
+    );
+  );
+  dco += dc_mu * y;
+  y;
+);
+
+// Stereo-linked lookahead limiter. Gain target min(1, ceiling / peak) with instant attack and
+// release, held for wl + 1 samples (sliding minimum), averaged over wl samples and applied to the
+// signal delayed by wl samples, so no delayed sample exceeds the ceiling.
+function lim_setup(buf, w) instance(dl0, dl1, ma, dqv, dqi, hd, tl, pos, sum, e, wl, cnt) local(i) (
+  dl0 = buf; dl1 = buf + 4096; ma = buf + 8192; dqv = buf + 12288; dqi = buf + 16384;
+  memset(buf, 0, 20480);
+  i = 0; loop(w, ma[i] = 1; i += 1;);
+  wl = w; sum = w; e = 1; hd = tl = pos = cnt = 0;
+);
+function lim(xl, xr, c, rel) instance(dl0, dl1, ma, dqv, dqi, hd, tl, pos, sum, e, wl, cnt, yl, yr) local(pk, t, m, g) (
+  pk = max(abs(xl), abs(xr));
+  t = pk > c ? c / pk : 1;
+  e += (1 - e) * rel;
+  t < e ? e = t;
+  while (tl !== hd && dqv[(tl - 1) & 4095] >= e) ( tl = (tl - 1) & 4095; );
+  dqv[tl] = e; dqi[tl] = cnt; tl = (tl + 1) & 4095;
+  dqi[hd] < cnt - wl ? hd = (hd + 1) & 4095;
+  m = dqv[hd];
+  sum += m - ma[pos]; ma[pos] = m;
+  g = sum / wl;
+  yl = dl0[pos] * g; yr = dl1[pos] * g;
+  dl0[pos] = xl; dl1[pos] = xr;
+  (pos += 1) >= wl ? pos = 0;
+  cnt += 1;
+);
+
+function db2g(d) ( d <= -60 ? 0 : 10 ^ (d / 20); );
+
+// Sample-rate dependent setup
+function setup() (
+  cur_sr = srate;
+  la = floor(0.005 * srate + 0.5);   // limiter lookahead
+  lim_lo.lim_setup(MEM_LIMLO, la);
+  lim_hi.lim_setup(MEM_LIMHI, la);
+  memset(HDB, 0, 16); memset(LDB, 0, 16); hdp = 0;
+  sm_a = 1 - exp(-1 / (0.015 * srate));      // gain smoothing per sample
+  fm_a = 1 - exp(-16 / (0.015 * srate));     // filter frequency smoothing per 16 samples
+  fk_a = 1 - exp(-16 / (0.04 * srate));      // filter damping smoothing per 16 samples
+  env_a = 1 - exp(-1 / (0.02 * srate));      // harmonics envelope, two poles
+  dc_r = 1 - 2 * $pi * 10 / srate;           // DC blocker after the added harmonics
+  dc_mu = 1 - exp(-2 * $pi * 5 / srate);     // DC servo around the low band clipper
+  quiet_max = floor(0.5 * srate);
+  ring_hold = floor(0.5 * srate);   // right ring low cut runs on after stereo harmonics stop
+  tr_len = floor(0.05 * srate); tr_inc = 1 / tr_len;   // slope change fades (S-curve)
+  bell_i = 1 - exp(-1 / (0.002 * srate));             // bell gain interpolation
+  first = 1;
+);
+function read_sliders() (
+  // Targets; gains are smoothed per sample, filter coefficients every 16 samples
+  drv_t = 10 ^ (s_drive / 20);
+  dk = s_soft / 100; dk1 = 1 - dk; dk2 = 1 + dk; dik = dk > 0 ? 0.25 / dk : 0;
+  hm_t = s_hadd / 100;
+  sh_m_t = s_sth / 100 * (1 - s_stw / 100);
+  sh_s_t = s_sth / 100 * s_stw / 100;
+  sub_t = db2g(s_sub);
+  na_t = db2g(s_nlvl);
+  ntype = s_ntype;
+  nd_t = 10 ^ (s_ndrive / 20);
+  nn_t = db2g(s_namt);
+  rb_t = db2g(s_rlvl);
+  ri_t = s_rfreq / srate;
+  lo_g_t = 10 ^ (s_lgain / 20);
+  lo_c_t = 10 ^ (s_lceil / 20);
+  lo_dc_t = 10 ^ (s_lclip / 20) / lo_c_t;
+  lk = s_lsoft / 100; lk1 = 1 - lk; lk2 = 1 + lk; lik = lk > 0 ? 0.25 / lk : 0;
+  lc_t = s_lclip > 0 || s_lsoft > 0;   // clipper oversampled (1) or only trimming the ceiling (0)
+  lo_rel = 1 - exp(-1 / (s_lrel * 0.001 * srate));
+  hi_g_t = 10 ^ (s_hgain / 20);
+  hi_c = 10 ^ (s_hceil / 20);
+  hi_rel = 1 - exp(-1 / (s_hrel * 0.001 * srate));
+  out_t = 10 ^ (s_out / 20);
+
+  os_f !== s_os || first ? (
+    os_f = s_os;
+    dos = os_f === 0 ? 0 : os_f === 1 ? 2 : 3;   // oversampled clipper's delay (2.23 and 3.22 samples)
+    pdc_delay = la + dos; pdc_bot_ch = 0; pdc_top_ch = 2;
+  );
+
+  // Filter targets
+  lp_design(s_lpslope, s_lpres / 100);
+  lpf.casc_target(s_lpf / lp_x0, LPK, lp_ns);
+  g = tan($pi * min(s_stmono, 0.45 * srate) / srate);
+  sth1.svf_target(g, BWK[8]); sth2.svf_target(g, BWK[9]);
+  stl.svf_target(tan($pi * min(s_sthc, 0.45 * srate) / srate), BWK[0]);
+  nlc_l.casc_target(s_nlc, BWK + 8 * s_nlcs, SECS[s_nlcs]);
+  nlc_r.casc_target(s_nlc, BWK + 8 * s_nlcs, SECS[s_nlcs]);
+  nhc_l.casc_target(s_nhc, BWK + 8 * max(s_nhcs - 1, 0), s_nhcs > 0 ? SECS[s_nhcs - 1] : 0);
+  nhc_r.casc_target(s_nhc, BWK + 8 * max(s_nhcs - 1, 0), s_nhcs > 0 ? SECS[s_nhcs - 1] : 0);
+  rlc_l.casc_target(s_rlc, BWK + 8 * s_rlcs, SECS[s_rlcs]);
+  rlc_r.casc_target(s_rlc, BWK + 8 * s_rlcs, SECS[s_rlcs]);
+  g = tan($pi * min(s_xover, 0.45 * srate) / srate);
+  xa_l.svf_target(g, BWK[0]); xb_l.svf_target(g, BWK[0]); xc_l.svf_target(g, BWK[0]);
+  xa_r.svf_target(g, BWK[0]); xb_r.svf_target(g, BWK[0]); xc_r.svf_target(g, BWK[0]);
+
+  first ? (
+    drv = drv_t; hm_a = hm_t; sh_m = sh_m_t; sh_s = sh_s_t; sub_g = sub_t; na_g = na_t; nd = nd_t;
+    nn = nn_t; rb_g = rb_t; r_inc = ri_t; lo_g = lo_g_t; lo_c = lo_c_t; lo_dc = lo_dc_t; hi_g = hi_g_t;
+    out_g = out_t; lc_x = lc_c = lc_t;
+    rot_c = cos(2 * $pi * r_inc); rot_s = sin(2 * $pi * r_inc);
+    lpf.casc_snap(); nlc_l.casc_snap(); nlc_r.casc_snap(); nhc_l.casc_snap(); nhc_r.casc_snap();
+    rlc_l.casc_snap(); rlc_r.casc_snap();
+    sth1.svf_step(1, 1); sth2.svf_step(1, 1); stl.svf_step(1, 1);
+    xa_l.svf_step(1, 1); xb_l.svf_step(1, 1); xc_l.svf_step(1, 1);
+    xa_r.svf_step(1, 1); xb_r.svf_step(1, 1); xc_r.svf_step(1, 1);
+    bl_f = s_bellf; bl_g = s_bellg; bl_q = s_bellq;
+    bell.bell_set(bl_f, bl_g, bl_q); bell.ms = bell.m1;
+    first = 0;
+  );
+  mov = ceil(0.3 * srate);          // samples of gain smoothing left
+  fmov = ceil(0.4 * srate / 16);    // filter updates left
+  ctl = 0;
+);
+
+setup();
+nz1 = 12345; nz2 = 678901;
+rc_c = 1; rc_s = 0;   // ring mod carrier phasor
+
+@slider
+read_sliders();
+
+@block
+srate !== cur_sr ? ( setup(); read_sliders(); );
+c = (3 - rc_c * rc_c - rc_s * rc_s) * 0.5; rc_c *= c; rc_s *= c;   // keep the carrier at unit amplitude
+
+@sample
+xin = 0.5 * (spl0 + spl1);
+abs(xin) > 0.00000001 ? quiet = 0 : quiet += 1;
+quiet > quiet_max ? (
+  spl0 = spl1 = 0;
+) : (
+
+mov > 0 ? (
+  drv += (drv_t - drv) * sm_a;
+  hm_a += (hm_t - hm_a) * sm_a;
+  sh_m += (sh_m_t - sh_m) * sm_a;
+  sh_s += (sh_s_t - sh_s) * sm_a;
+  sub_g += (sub_t - sub_g) * sm_a;
+  na_g += (na_t - na_g) * sm_a;
+  nd += (nd_t - nd) * sm_a;
+  nn += (nn_t - nn) * sm_a;
+  rb_g += (rb_t - rb_g) * sm_a;
+  r_inc += (ri_t - r_inc) * sm_a;
+  rot_c = cos(2 * $pi * r_inc); rot_s = sin(2 * $pi * r_inc);
+  lo_g += (lo_g_t - lo_g) * sm_a;
+  lo_c += (lo_c_t - lo_c) * sm_a;
+  lo_dc += (lo_dc_t - lo_dc) * sm_a;
+  hi_g += (hi_g_t - hi_g) * sm_a;
+  out_g += (out_t - out_g) * sm_a;
+  (mov -= 1) <= 0 ? (
+    drv = drv_t; hm_a = hm_t; sh_m = sh_m_t; sh_s = sh_s_t; sub_g = sub_t; na_g = na_t; nd = nd_t;
+    nn = nn_t; rb_g = rb_t; r_inc = ri_t; lo_g = lo_g_t; lo_c = lo_c_t; lo_dc = lo_dc_t; hi_g = hi_g_t;
+    out_g = out_t;
+    rot_c = cos(2 * $pi * r_inc); rot_s = sin(2 * $pi * r_inc);
+  );
+);
+
+(ctl -= 1) <= 0 ? (
+  ctl = 16;
+  fmov > 0 ? (
+    (fmov -= 1) <= 0 ? fa = fk = 1 : ( fa = fm_a; fk = fk_a; );   // the last step lands on the targets
+    lpf.casc_step(fa, fk);
+    sth1.svf_step(fa, fk); sth2.svf_step(fa, fk); stl.svf_step(fa, fk);
+    nlc_l.casc_step(fa, fk); nlc_r.casc_step(fa, fk); nhc_l.casc_step(fa, fk); nhc_r.casc_step(fa, fk);
+    rlc_l.casc_step(fa, fk); rlc_r.casc_step(fa, fk);
+    xa_l.svf_step(fa, fk); xb_l.svf_step(fa, fk); xc_l.svf_step(fa, fk);
+    xa_r.svf_step(fa, fk); xb_r.svf_step(fa, fk); xc_r.svf_step(fa, fk);
+    bl_f += (s_bellf - bl_f) * fa; bl_g += (s_bellg - bl_g) * fa; bl_q += (s_bellq - bl_q) * fa;
+    bell.bell_set(bl_f, bl_g, bl_q);
+  );
+);
+
+// Sub: drive, steep low-pass
+x = kclip(xin * drv, dk1, dk2, dik);
+x = lpf.casc_lp(x);
+
+// Harmonics from the low-passed sub: Chebyshev polynomials of the sub normalised by its envelope,
+// so each harmonic's level follows the sub's level
+env2a += (x * x - env2a) * env_a;
+env2b += (env2a - env2b) * env_a;
+shm = shs = 0;
+hm_a > 0 || sh_m + sh_s > 0 ? (
+  env = sqrt(2 * env2b);
+  env > 0.000001 ? (
+    u = x / env;
+    u > 1 ? u = 1 : u < -1 ? u = -1;
+  ) : (
+    u = 0; env = 0;
+  );
+  hm_a > 0 ? (
+    h = env * (pm0 + u * (pm1 + u * (pm2 + u * (pm3 + u * (pm4 + u * pm5)))));
+    dc_y = h - dc_x + dc_r * dc_y; dc_x = h;
+    x += hm_a * dc_y;
+  );
+  sh_m + sh_s > 0 ? (
+    h = env * (ps0 + u * (ps1 + u * (ps2 + u * (ps3 + u * (ps4 + u * (ps5 + u * ps6))))));
+    h = stl.svf_lp(sth2.svf_hp(sth1.svf_hp(h)));
+    shm = h * sh_m; shs = h * sh_s;
+  );
+);
+x = bell.svf_bell(x);
+
+// Processed sub
+sl = x + shm + shs;
+sr = x + shm - shs;
+mix_l = sub_g * sl;
+mix_r = sub_g * sr;
+
+// Noise layer
+na_g > 0 ? (
+  d = nos.os_ndist((x + shm) * nd);
+  nz1 *= 16807; nz1 -= floor(nz1 * 0.0000000004656612875245797) * 2147483647;
+  nz2 *= 16807; nz2 -= floor(nz2 * 0.0000000004656612875245797) * 2147483647;
+  al = d + nn * (nz1 * 0.0000000009313225750491594 - 1) * sl;
+  ar = d + nn * (nz2 * 0.0000000009313225750491594 - 1) * sr;
+  al = nlc_l.casc_hp(al);
+  ar = nlc_r.casc_hp(ar);
+  al = nhc_l.casc_lp(al);
+  ar = nhc_r.casc_lp(ar);
+  mix_l += na_g * al;
+  mix_r += na_g * ar;
+);
+
+// Ring mod layer. While the processed sub is mono, only the left low cut runs; the right one takes over
+// the left one's state when stereo harmonics start, and runs on for ring_hold samples after they stop.
+rb_g > 0 ? (
+  c = rc_c * rot_c - rc_s * rot_s;
+  rc_s = rc_s * rot_c + rc_c * rot_s;
+  rc_c = c;
+  sh_s > 0 ? (
+    ring_st === 0 ? ring_copy();
+    ring_st = ring_hold;
+  ) : ring_st > 0 ? ring_st -= 1;
+  b = rlc_l.casc_hp(rc_s * sl);
+  mix_l += rb_g * b;
+  mix_r += rb_g * (ring_st > 0 ? rlc_r.casc_hp(rc_s * sr) : b);
+);
+
+// Two-band limiter: LR4 crossover
+lo_l = xb_l.svf_lp(xa_l.svf_both(mix_l));
+hi_l = xc_l.svf_hp(xa_l.hp);
+lo_r = xb_r.svf_lp(xa_r.svf_both(mix_r));
+hi_r = xc_r.svf_hp(xa_r.hp);
+lim_lo.lim(lo_l * lo_g, lo_r * lo_g, min(lo_c, lo_c_t), lo_rel);
+lim_hi.lim(hi_l * hi_g, hi_r * hi_g, hi_c, hi_rel);
+lc_x !== lc_t ? (
+  lc_x = lc_t > lc_x ? min(1, lc_x + tr_inc) : max(0, lc_x - tr_inc);
+  lc_c = lc_x * lc_x * (3 - 2 * lc_x);
+);
+cl = clp_l.os_lclip(lim_lo.yl, LDB);
+cr = clp_r.os_lclip(lim_lo.yr, LDB + 8);
+// Delay the high band by the clipper's oversampling delay
+HDB[hdp] = lim_hi.yl; HDB[8 + hdp] = lim_hi.yr;
+k = (hdp - dos) & 7;
+spl0 = (cl + HDB[k]) * out_g;
+spl1 = (cr + HDB[8 + k]) * out_g;
+hdp = (hdp + 1) & 7;
+);

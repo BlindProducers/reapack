@@ -1,0 +1,333 @@
+desc:BP Band Clipper
+author: Blind Producers
+version: 1.0
+tags: distortion clipper multiband loudness
+changelog:
+  Initial release
+about:
+  Splits a track into low, mid and high bands, or keeps it as one, and clips each band to the ceiling,
+  from hard to soft. Delta plays only what the clipping removes, band by band. An output clipper
+  catches the peaks the bands make when they add up. The clipping runs at 2, 4 or 8 times the sample
+  rate.
+
+slider1:single=0<0,1,1{Multiband,Single band}>Mode
+slider2:glo=0<-24,24,0.1>Low gain (dB)
+slider3:slo=50<0,100,0.1>Low softness (%)
+slider4:gmi=0<-24,24,0.1>Mid gain (dB)
+slider5:smi=50<0,100,0.1>Mid softness (%)
+slider6:ghi=0<-24,24,0.1>High gain (dB)
+slider7:shi=50<0,100,0.1>High softness (%)
+slider8:gsb=0<-24,24,0.1>Gain (dB)
+slider9:ssb=50<0,100,0.1>Softness (%)
+slider10:delta=0<0,5,1{Off,Low,Mid,High,Output,All}>Delta
+slider11:dsb=0<0,3,1{Off,Clipper,Output,All}>Delta
+slider12:ceil_db=0<-12,0,0.1>Ceiling (dB)
+slider13:oclip=1<0,1,1{Off,On}>Output clipper
+slider14:fxlo=120<40,1000,1:log>Low-mid crossover (Hz)
+slider15:fxhi=2500<1000,16000,1:log>Mid-high crossover (Hz)
+slider16:osm=1<0,2,1{2x,4x,8x}>Oversampling
+
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// Signal flow, per channel: split into three bands with Linkwitz-Riley crossovers (24 dB per octave), apply
+// each band's gain, upsample each band (cascaded polyphase IIR halfbands), clip each band, sum, clip the sum
+// (the output clipper, hard), downsample, and clip once more at the ceiling to catch the downsampler's
+// ringing. Delta runs its own downsampler on what was removed. Single band skips the split and clips the
+// whole signal with its own gain, softness and Delta control.
+
+// Halfband allpass coefficients (HIIR design).
+// 2x: 8 coefficients, transition 0.04, -99 dB. 4x: 4, transition 0.23, -110 dB. 8x: 2, transition 0.36, -89 dB.
+H8_0 = 0.04063346092419326;  H8_1 = 0.1505051290226746;
+H8_2 = 0.30075705599187408;  H8_3 = 0.46077450496145034;
+H8_4 = 0.60952431489618808;  H8_5 = 0.73850384111885781;
+H8_6 = 0.84922381039206596;  H8_7 = 0.94974278370500276;
+H4_0 = 0.044941282386112391; H4_1 = 0.17882472325997537;
+H4_2 = 0.4053376861137386;   H4_3 = 0.75353214757064491;
+H2_0 = 0.11435352575376051;  H2_1 = 0.54421909787339606;
+
+SQ2 = sqrt(2);
+SM = 1 - exp(-1 / (0.02 * srate));   // parameter changes glide over about 20 ms
+QUIET_MAX = floor(0.2 * srate);      // after 0.2 s of silence, the input passes through unprocessed
+
+// Oversampled buffers, 8 slots each: the six bands (low, mid, high; left then right), then the output and
+// Delta, left and right.
+B0L = 0; B1L = 8; B2L = 16; B0R = 24; B1R = 32; B2R = 40;
+OL = 48; ORR = 56; DL = 64; DR = 72;
+
+// With no @serialize, REAPER zeroes memory and variables before each @init.
+first = 1;
+last_dsel = -1;
+last_single = -1;
+
+// One halfband stage: p runs through the even coefficients, q through the odd ones. Upsampling feeds
+// the input to both and gives (op, oq) in that order; downsampling feeds (later, earlier) and averages.
+function hb8(p, q) instance(x0, x1, x2, x3, x4, x5, x6, x7, y0, y1, y2, y3, y4, y5, y6, y7, op, oq) local(t)
+(
+  t = (p - y0) * H8_0 + x0; x0 = p; y0 = t; p = t;
+  t = (q - y1) * H8_1 + x1; x1 = q; y1 = t; q = t;
+  t = (p - y2) * H8_2 + x2; x2 = p; y2 = t; p = t;
+  t = (q - y3) * H8_3 + x3; x3 = q; y3 = t; q = t;
+  t = (p - y4) * H8_4 + x4; x4 = p; y4 = t; p = t;
+  t = (q - y5) * H8_5 + x5; x5 = q; y5 = t; q = t;
+  t = (p - y6) * H8_6 + x6; x6 = p; y6 = t; op = t;
+  t = (q - y7) * H8_7 + x7; x7 = q; y7 = t; oq = t;
+);
+
+function hb4(p, q) instance(x0, x1, x2, x3, y0, y1, y2, y3, op, oq) local(t)
+(
+  t = (p - y0) * H4_0 + x0; x0 = p; y0 = t; p = t;
+  t = (q - y1) * H4_1 + x1; x1 = q; y1 = t; q = t;
+  t = (p - y2) * H4_2 + x2; x2 = p; y2 = t; op = t;
+  t = (q - y3) * H4_3 + x3; x3 = q; y3 = t; oq = t;
+);
+
+function hb2(p, q) instance(x0, x1, y0, y1, op, oq) local(t)
+(
+  t = (p - y0) * H2_0 + x0; x0 = p; y0 = t; op = t;
+  t = (q - y1) * H2_1 + x1; x1 = q; y1 = t; oq = t;
+);
+
+// A resampler's three stages: st1 (2x), st2 (4x), st3 (8x).
+function rs_clear() instance(st1, st2, st3)
+(
+  st1.x0 = st1.x1 = st1.x2 = st1.x3 = st1.x4 = st1.x5 = st1.x6 = st1.x7 = 0;
+  st1.y0 = st1.y1 = st1.y2 = st1.y3 = st1.y4 = st1.y5 = st1.y6 = st1.y7 = 0;
+  st2.x0 = st2.x1 = st2.x2 = st2.x3 = st2.y0 = st2.y1 = st2.y2 = st2.y3 = 0;
+  st3.x0 = st3.x1 = st3.y0 = st3.y1 = 0;
+);
+
+// One input sample to OS samples at d.
+function up(x, d) instance(st1, st2, st3) local(a, b, c, e)
+(
+  st1.hb8(x, x); a = st1.op; b = st1.oq;
+  OS == 2 ? (
+    d[0] = a; d[1] = b;
+  ) : (
+    st2.hb4(a, a); a = st2.op; c = st2.oq;
+    st2.hb4(b, b); b = st2.op; e = st2.oq;
+    OS == 4 ? (
+      d[0] = a; d[1] = c; d[2] = b; d[3] = e;
+    ) : (
+      st3.hb2(a, a); d[0] = st3.op; d[1] = st3.oq;
+      st3.hb2(c, c); d[2] = st3.op; d[3] = st3.oq;
+      st3.hb2(b, b); d[4] = st3.op; d[5] = st3.oq;
+      st3.hb2(e, e); d[6] = st3.op; d[7] = st3.oq;
+    );
+  );
+);
+
+// OS samples at d (overwritten) to one output sample.
+function down(d) instance(st1, st2, st3) local(a, b)
+(
+  OS == 8 ? (
+    st3.hb2(d[1], d[0]); d[0] = 0.5 * (st3.op + st3.oq);
+    st3.hb2(d[3], d[2]); d[1] = 0.5 * (st3.op + st3.oq);
+    st3.hb2(d[5], d[4]); d[2] = 0.5 * (st3.op + st3.oq);
+    st3.hb2(d[7], d[6]); d[3] = 0.5 * (st3.op + st3.oq);
+  );
+  OS >= 4 ? (
+    st2.hb4(d[1], d[0]); a = 0.5 * (st2.op + st2.oq);
+    st2.hb4(d[3], d[2]); b = 0.5 * (st2.op + st2.oq);
+  ) : (
+    a = d[0]; b = d[1];
+  );
+  st1.hb8(b, a);
+  0.5 * (st1.op + st1.oq);
+);
+
+// Two-pole state-variable filters (trapezoidal), Butterworth damping, at the two crossover frequencies.
+function svf1(x) instance(ic1, ic2, lp, bp, hp) local(v1, v2, v3)
+(
+  v3 = x - ic2;
+  v1 = X1A * ic1 + X1B * v3;
+  v2 = ic2 + X1B * ic1 + X1C * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+  lp = v2; bp = v1; hp = x - SQ2 * v1 - v2;
+);
+
+function svf2(x) instance(ic1, ic2, lp, bp, hp) local(v1, v2, v3)
+(
+  v3 = x - ic2;
+  v1 = X2A * ic1 + X2B * v3;
+  v2 = ic2 + X2B * ic1 + X2C * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+  lp = v2; bp = v1; hp = x - SQ2 * v1 - v2;
+);
+
+function xo_clear() instance(a, b, c, d, e, f, g)
+(
+  a.ic1 = a.ic2 = b.ic1 = b.ic2 = c.ic1 = c.ic2 = d.ic1 = d.ic2 = 0;
+  e.ic1 = e.ic2 = f.ic1 = f.ic2 = g.ic1 = g.ic2 = 0;
+);
+
+// Three Linkwitz-Riley bands. The low band also gets the allpass of the mid-high crossover, so the
+// bands sum to an allpass of the input.
+function split(x) instance(a, b, c, d, e, f, g, lo, mi, hi)
+(
+  a.svf1(x);
+  b.svf1(a.lp);
+  c.svf1(a.hp);
+  d.svf2(b.lp);
+  lo = b.lp - 2 * SQ2 * d.bp;
+  e.svf2(c.hp);
+  f.svf2(e.lp);
+  g.svf2(e.hp);
+  mi = f.lp;
+  hi = g.hp;
+);
+
+// Clips at cc. Below cc - k it passes; from cc - k to cc + k a quadratic knee bends it to cc, with no
+// corner; ik = 1 / (4 k). At k = 0 it is a hard clip.
+function clipk(x, k, ik) local(a, t)
+(
+  a = abs(x);
+  a <= cc - k ? x : (
+    a >= cc + k ? (x < 0 ? -cc : cc) : (
+      t = a - cc + k;
+      t = a - t * t * ik;
+      x < 0 ? -t : t;
+    );
+  );
+);
+
+// One oversampled sample j of both channels, from the band buffers to OL, ORR and DL, DR.
+function os_tick(j) local(bl, ml, hl, br, mr, hr, cl0, cl1, cl2, cr0, cr1, cr2, sl, sr)
+(
+  bl = B0L[j]; ml = B1L[j]; hl = B2L[j];
+  br = B0R[j]; mr = B1R[j]; hr = B2R[j];
+  cl0 = clipk(bl, k0, i0); cl1 = clipk(ml, k1, i1); cl2 = clipk(hl, k2, i2);
+  cr0 = clipk(br, k0, i0); cr1 = clipk(mr, k1, i1); cr2 = clipk(hr, k2, i2);
+  sl = cl0 + cl1 + cl2;
+  sr = cr0 + cr1 + cr2;
+  oclip ? (
+    OL[j] = min(max(sl, -cc), cc); ORR[j] = min(max(sr, -cc), cc);
+  ) : (
+    OL[j] = sl; ORR[j] = sr;
+  );
+  dsel == 1 ? ( DL[j] = bl - cl0; DR[j] = br - cr0; ) : (
+  dsel == 2 ? ( DL[j] = ml - cl1; DR[j] = mr - cr1; ) : (
+  dsel == 3 ? ( DL[j] = hl - cl2; DR[j] = hr - cr2; ) : (
+  dsel == 4 ? ( DL[j] = sl; DR[j] = sr; ) : (
+  dsel == 5 ? ( DL[j] = bl + ml + hl; DR[j] = br + mr + hr; );
+  ))));
+);
+
+// Single band: one oversampled sample j of both channels, from B0L, B0R. The clip already stays within the
+// ceiling, so only the clip after the downsampler is left for the output clipper.
+function os_tick1(j) local(bl, br, cl, cr)
+(
+  bl = B0L[j]; br = B0R[j];
+  cl = clipk(bl, k3, i3); cr = clipk(br, k3, i3);
+  OL[j] = cl; ORR[j] = cr;
+  dsel == 1 ? ( DL[j] = bl - cl; DR[j] = br - cr; ) : (
+  dsel == 4 ? ( DL[j] = cl; DR[j] = cr; ) : (
+  dsel == 5 ? ( DL[j] = bl; DR[j] = br; );
+  ));
+);
+
+function set_knees()
+(
+  k0 = s0 * cc; i0 = k0 > 0 ? 0.25 / k0 : 0;
+  k1 = s1 * cc; i1 = k1 > 0 ? 0.25 / k1 : 0;
+  k2 = s2 * cc; i2 = k2 > 0 ? 0.25 / k2 : 0;
+  k3 = s3 * cc; i3 = k3 > 0 ? 0.25 / k3 : 0;
+);
+
+function clear_resamplers()
+(
+  u0l.rs_clear(); u1l.rs_clear(); u2l.rs_clear(); u0r.rs_clear(); u1r.rs_clear(); u2r.rs_clear();
+  dnl.rs_clear(); dnr.rs_clear(); del.rs_clear(); der.rs_clear();
+);
+
+@slider
+osn = osm < 0.5 ? 2 : osm < 1.5 ? 4 : 8;
+osn != OS ? (
+  OS = osn;
+  clear_resamplers();
+);
+// A new mode starts from cleared filters, so nothing left from the other mode plays.
+single != last_single ? (
+  last_single >= 0 ? (
+    clear_resamplers();
+    xl.xo_clear(); xr.xo_clear();
+  );
+  last_single = single;
+);
+// Single band shows its Gain, Softness and Delta; multiband shows the band controls, its Delta and the
+// crossovers.
+slider_show(2 + 4 + 8 + 16 + 32 + 64 + 512 + 8192 + 16384, single ? 0 : 1);   // sliders 2-7, 10, 14, 15
+slider_show(128 + 256 + 1024, single ? 1 : 0);                                // sliders 8, 9, 11
+g = tan($pi * min(max(fxlo, 20), 1000) / srate);
+X1A = 1 / (1 + g * (g + SQ2)); X1B = g * X1A; X1C = g * X1B;
+g = tan($pi * min(min(max(fxhi, 1000), 16000), 0.45 * srate) / srate);
+X2A = 1 / (1 + g * (g + SQ2)); X2B = g * X2A; X2C = g * X2B;
+
+g0t = 10 ^ (glo / 20); g1t = 10 ^ (gmi / 20); g2t = 10 ^ (ghi / 20); g3t = 10 ^ (gsb / 20);
+s0t = min(max(slo / 100, 0), 1); s1t = min(max(smi / 100, 0), 1); s2t = min(max(shi / 100, 0), 1);
+s3t = min(max(ssb / 100, 0), 1);
+cct = 10 ^ (min(ceil_db, 0) / 20);
+first ? (
+  g0 = g0t; g1 = g1t; g2 = g2t; g3 = g3t; s0 = s0t; s1 = s1t; s2 = s2t; s3 = s3t; cc = cct;
+  set_knees();
+  first = 0;
+) : (
+  moving = 1;
+);
+
+// What Delta plays: 0 nothing, 1, 2 or 3 what the low, mid or high band's clipper removes (in single band,
+// 1 is its clipper), 4 what the output clipping removes, 5 everything removed.
+dsel = single ? (dsb >= 2 ? dsb + 2 : dsb) : delta;
+dsel != last_dsel ? (
+  del.rs_clear(); der.rs_clear();
+  last_dsel = dsel;
+);
+
+@sample
+// EEL2's == is true within 0.00001, so anything below -100 dBFS counts as silence here.
+quiet = spl0 == 0 && spl1 == 0 ? quiet + 1 : 0;
+quiet <= QUIET_MAX ? (
+  moving ? (
+    g0 += (g0t - g0) * SM; g1 += (g1t - g1) * SM; g2 += (g2t - g2) * SM; g3 += (g3t - g3) * SM;
+    s0 += (s0t - s0) * SM; s1 += (s1t - s1) * SM; s2 += (s2t - s2) * SM; s3 += (s3t - s3) * SM;
+    cc += (cct - cc) * SM;
+    abs(g0t - g0) + abs(g1t - g1) + abs(g2t - g2) + abs(g3t - g3) + abs(s0t - s0) + abs(s1t - s1)
+      + abs(s2t - s2) + abs(s3t - s3) + abs(cct - cc) < 0.0000001 ? (
+      g0 = g0t; g1 = g1t; g2 = g2t; g3 = g3t; s0 = s0t; s1 = s1t; s2 = s2t; s3 = s3t; cc = cct;
+      moving = 0;
+    );
+    set_knees();
+  );
+
+  j = 0;
+  single ? (
+    u0l.up(spl0 * g3, B0L);
+    u0r.up(spl1 * g3, B0R);
+    loop(OS, os_tick1(j); j += 1; );
+  ) : (
+    xl.split(spl0);
+    xr.split(spl1);
+    u0l.up(xl.lo * g0, B0L); u1l.up(xl.mi * g1, B1L); u2l.up(xl.hi * g2, B2L);
+    u0r.up(xr.lo * g0, B0R); u1r.up(xr.mi * g1, B1R); u2r.up(xr.hi * g2, B2R);
+    loop(OS, os_tick(j); j += 1; );
+  );
+  yl = dnl.down(OL);
+  yr = dnr.down(ORR);
+  oclip ? (
+    yl = min(max(yl, -cc), cc);
+    yr = min(max(yr, -cc), cc);
+  );
+  dsel ? (
+    zl = del.down(DL);
+    zr = der.down(DR);
+    dsel >= 4 ? ( zl -= yl; zr -= yr; );
+    spl0 = zl; spl1 = zr;
+  ) : (
+    spl0 = yl; spl1 = yr;
+  );
+);

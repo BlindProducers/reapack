@@ -1,0 +1,194 @@
+desc:BP Lift
+author: Blind Producers
+version: 1.0
+tags: dynamics compressor upward multiband loudness
+changelog:
+  Initial release
+about:
+  Upward compressor, in three bands or one. The quiet parts are raised, so details, tails and room
+  sound come up while the peaks stay where they are.
+
+slider1:single=0<0,1,1{Multiband,Single band}>Mode
+slider2:amount=50<0,100,0.1>Amount (%)
+slider3:time_ms=100<10,1000,0.1:log>Time (ms)
+
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+// Signal flow, per channel: split into three bands with Linkwitz-Riley crossovers (24 dB per octave) at
+// 120 Hz and 2.5 kHz, delay each band by LA (5 ms), and multiply it by its gain. Each band's gain comes
+// from the peak level of both channels before the delay, so it can drop before a hit arrives. Single
+// band does the same with the whole signal, the mid band's release and the low band's hold.
+LA = max(1, floor(0.005 * srate + 0.5));
+pdc_delay = LA;
+pdc_bot_ch = 0;
+pdc_top_ch = 2;
+
+SQ2 = sqrt(2);
+g = tan($pi * 120 / srate);
+X1A = 1 / (1 + g * (g + SQ2)); X1B = g * X1A; X1C = g * X1B;
+g = tan($pi * 2500 / srate);
+X2A = 1 / (1 + g * (g + SQ2)); X2B = g * X2A; X2C = g * X2B;
+
+// Gain curve, in dB: levels below the threshold are raised toward it, with a slope of Amount (1 at 100 %,
+// which brings them up to the threshold) and at most RANGE dB, with a 12 dB knee at both ends of that
+// range. The threshold rises with Amount, from THR0 at 0 % by THR_SPAN to -15 dBFS at 100 %.
+THR0 = -45;
+THR_SPAN = 30;
+RANGE = 24;
+HK = 6;
+IK = 1 / (4 * HK);
+TODB = 20 / log(10);
+TOLIN = log(10) / 20;
+ATT = exp(-5 / LA);                  // a falling gain gets within 0.7 % (in dB) of its target over LA
+SM = 1 - exp(-1 / (0.02 * srate));   // Amount glides over about 20 ms
+QUIET_MAX = floor(0.2 * srate) + LA; // after 0.2 s of silence, the input passes through unprocessed
+// Peak hold before the release, in samples, per band: each band's level holds its peak for one to two
+// of these windows, longer than half a period of its lowest frequencies, so it doesn't ripple on a tone.
+HW0 = max(1, floor(0.015 * srate));
+HW1 = max(1, floor(0.005 * srate));
+HW2 = max(1, floor(0.001 * srate));
+
+// Memory: six delay lines of LA samples: low, mid and high, left then right; single band uses the low
+// band's. With no @serialize, REAPER zeroes memory and variables before each @init.
+first = 1;
+last_single = -1;
+
+// Two-pole state-variable filters (trapezoidal), Butterworth damping, at the two crossover frequencies.
+function svf1(x) instance(ic1, ic2, lp, bp, hp) local(v1, v2, v3)
+(
+  v3 = x - ic2;
+  v1 = X1A * ic1 + X1B * v3;
+  v2 = ic2 + X1B * ic1 + X1C * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+  lp = v2; bp = v1; hp = x - SQ2 * v1 - v2;
+);
+
+function svf2(x) instance(ic1, ic2, lp, bp, hp) local(v1, v2, v3)
+(
+  v3 = x - ic2;
+  v1 = X2A * ic1 + X2B * v3;
+  v2 = ic2 + X2B * ic1 + X2C * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+  lp = v2; bp = v1; hp = x - SQ2 * v1 - v2;
+);
+
+function xo_clear() instance(a, b, c, d, e, f, g)
+(
+  a.ic1 = a.ic2 = b.ic1 = b.ic2 = c.ic1 = c.ic2 = d.ic1 = d.ic2 = 0;
+  e.ic1 = e.ic2 = f.ic1 = f.ic2 = g.ic1 = g.ic2 = 0;
+);
+
+// Three Linkwitz-Riley bands. The low band also gets the allpass of the mid-high crossover, so the
+// bands sum to an allpass of the input.
+function split(x) instance(a, b, c, d, e, f, g, lo, mi, hi)
+(
+  a.svf1(x);
+  b.svf1(a.lp);
+  c.svf1(a.hp);
+  d.svf2(b.lp);
+  lo = b.lp - 2 * SQ2 * d.bp;
+  e.svf2(c.hp);
+  f.svf2(e.lp);
+  g.svf2(e.hp);
+  mi = f.lp;
+  hi = g.hp;
+);
+
+// Soft corner: 0 below -HK, o above HK, a parabola between.
+function knee(o)
+(
+  o <= -HK ? 0 : (o >= HK ? o : (o + HK) * (o + HK) * IK);
+);
+
+// Boost in dB at the current Amount for a level e (linear). Levels at or above thr_lin get none.
+function boost(e) local(o)
+(
+  o = THR0 + THR_SPAN * amt - TODB * log(max(e, 0.000001));
+  amt * (knee(o) - knee(o - RANGE));
+);
+
+function set_amount()
+(
+  thr_lin = exp((THR0 + THR_SPAN * amt + HK) * TOLIN);
+);
+
+// Peak follower: instant attack, a hold of hw to 2 hw samples (m1 is the current window's peak, m2 the
+// last one's), then exponential release (rc). Then the band's gain: a falling gain glides with ATT, a
+// rising one follows the release; below 0.00001 dB it is 0.
+function follow(x, rc, hw) instance(env, gd, m1, m2, cnt) local(t)
+(
+  m1 = max(m1, x);
+  (cnt += 1) >= hw ? (
+    m2 = m1;
+    m1 = 0;
+    cnt = 0;
+  );
+  env = max(max(m1, m2), env * rc);
+  t = amt > 0 && env < thr_lin ? boost(env) : 0;
+  gd = t < gd ? t + (gd - t) * ATT : t;
+  gd < 0.00001 ? (gd = 0);
+  gd > 0 ? exp(gd * TOLIN) : 1;
+);
+
+function follow_clear() instance(env, gd, m1, m2, cnt)
+(
+  env = gd = m1 = m2 = cnt = 0;
+);
+
+@slider
+// A new mode starts from cleared filters and empty delay lines, so for 5 ms it plays silence instead of
+// what is left from the other mode.
+single != last_single ? (
+  last_single >= 0 ? (
+    memset(0, 0, 6 * LA);
+    b0.follow_clear(); b1.follow_clear(); b2.follow_clear(); bf.follow_clear();
+    xl.xo_clear(); xr.xo_clear();
+  );
+  last_single = single;
+);
+amt_t = min(max(amount, 0), 100) / 100;
+first ? (
+  amt = amt_t;
+  set_amount();
+  first = 0;
+);
+tm = max(time_ms, 1) * 0.001 * srate;
+RC0 = exp(-1 / (1.5 * tm));
+RC1 = exp(-1 / tm);
+RC2 = exp(-1 / (0.5 * tm));
+
+@sample
+// EEL2's == is true within 0.00001, so anything below -100 dBFS counts as silence here.
+quiet = spl0 == 0 && spl1 == 0 ? quiet + 1 : 0;
+quiet <= QUIET_MAX ? (
+  amt !== amt_t ? (
+    amt += (amt_t - amt) * SM;
+    abs(amt_t - amt) < 0.0000001 ? (amt = amt_t);
+    set_amount();
+  );
+  single ? (
+    l0 = spl0; r0 = spl1;
+    a0 = bf.follow(max(abs(l0), abs(r0)), RC1, HW0);
+    spl0 = wp[0] * a0;
+    spl1 = wp[3 * LA] * a0;
+    wp[0] = l0; wp[3 * LA] = r0;
+  ) : (
+    xl.split(spl0); l0 = xl.lo; l1 = xl.mi; l2 = xl.hi;
+    xr.split(spl1); r0 = xr.lo; r1 = xr.mi; r2 = xr.hi;
+    a0 = b0.follow(max(abs(l0), abs(r0)), RC0, HW0);
+    a1 = b1.follow(max(abs(l1), abs(r1)), RC1, HW1);
+    a2 = b2.follow(max(abs(l2), abs(r2)), RC2, HW2);
+    spl0 = wp[0] * a0 + wp[LA] * a1 + wp[2 * LA] * a2;
+    spl1 = wp[3 * LA] * a0 + wp[4 * LA] * a1 + wp[5 * LA] * a2;
+    wp[0] = l0; wp[LA] = l1; wp[2 * LA] = l2;
+    wp[3 * LA] = r0; wp[4 * LA] = r1; wp[5 * LA] = r2;
+  );
+  wp += 1;
+  wp >= LA ? (wp = 0);
+);

@@ -1,0 +1,788 @@
+desc:BP Alloy
+author: Blind Producers
+version: 1.0
+tags: reverb room metallic resonator tuned key chord MIDI ducking tearout
+changelog:
+  Initial release
+about:
+  A parallel reverb that puts sounds in a room, with a second, metallic reverb that rings in key.
+  - Room: a 16-line room reverb with early reflections, from a small booth to a large hall.
+  - Metal: eight tuned resonators ring at the notes of a key and chord, or of a chord on a free pitch in Hz, from harmonic partials to the clang of a metal bar. In Key and chord, MIDI notes on the plugin's input can take over the tuning, so the ringing follows the bassline. Strike sets how hard hits excite the metal, and Metal into room places the ringing in the room.
+  - The wet signal goes through a 48 dB/oct low cut and an optional high cut, and can duck under the dry signal. Pre-delay is set in milliseconds or note values.
+
+slider1:s_dry=0<0,1,1{On,Off}>Dry
+slider2:s_room=-6<-60,12,0.1>Room level (dB)
+slider3:s_metal=-60<-60,12,0.1>Metal level (dB)
+slider4:s_pdmode=0<0,1,1{Time,Tempo}>Pre-delay mode
+slider5:s_pdms=10<0,500,0.1>Pre-delay (ms)
+slider6:s_pdnote=7<0,13,1{1/128,1/64 triplet,1/64,1/32 triplet,1/32,1/16 triplet,1/32 dotted,1/16,1/8 triplet,1/16 dotted,1/8,1/4 triplet,1/8 dotted,1/4}>Pre-delay (note)
+slider7:s_lcut=150<20,2000,1:log>Low cut (Hz)
+slider8:s_hcmode=0<0,3,1{Off,12 dB/oct,24 dB/oct,48 dB/oct}>High cut
+slider9:s_hcut=8000<500,20000,1:log>High cut (Hz)
+slider10:s_width=100<0,100,0.1>Width (%)
+slider11:s_duck=0<0,40,0.1>Ducking (dB)
+slider12:s_dthr=-24<-60,0,0.1>Duck threshold (dB)
+slider13:s_drel=250<10,2000,1:log>Duck release (ms)
+slider14:s_rsize=40<0,100,0.1>Room size (%)
+slider15:s_rdecay=1.2<0.1,10,0.01:log>Room decay (s)
+slider16:s_rdamp=7000<500,20000,1:log>Room damping (Hz)
+slider17:s_er=50<0,100,0.1>Early reflections (%)
+slider18:s_rmod=30<0,100,0.1>Room modulation (%)
+slider19:s_tmode=0<0,1,1{Key and chord,Free}>Tuning
+slider20:s_pitch=110<24,2000,0.01:log>Pitch (Hz)
+slider21:s_key=5<0,11,1{C,C#,D,D#,E,F,F#,G,G#,A,A#,B}>Key
+slider22:s_chord=1<0,14,1{Root only,Root and fifth,Minor triad,Major triad,Minor 7,Major 7,Dominant 7,Sus2,Sus4,Diminished,Minor 9,Natural minor,Major,Phrygian,Harmonic minor}>Chord
+slider23:s_oct=2<0,5,1{1,2,3,4,5,6}>Octave
+slider24:s_range=1<0,3,1{1,2,3,4}>Range (octaves)
+slider25:s_midi=1<0,2,1{Ignore,While held,Hold last}>MIDI notes
+slider26:s_glide=40<1,2000,1:log>Glide (ms)
+slider27:s_mdecay=2.5<0.1,30,0.01:log>Metal decay (s)
+slider28:s_mdamp=5000<500,20000,1:log>Metal damping (Hz)
+slider29:s_inh=100<0,100,0.1>Inharmonicity (%)
+slider30:s_detune=6<0,50,0.1>Detune (cents)
+slider31:s_dens=15<0,100,0.1>Density (%)
+slider32:s_strike=100<0,100,0.1>Strike (%)
+slider33:s_m2r=30<0,100,0.1>Metal into room (%)
+
+options:maxmem=4194304
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow. The dry input passes untouched (Dry On); everything below is the wet path.
+//   input -> pre-delay (crossfaded on change) -> 2-pole high-pass an octave below Low cut
+//   -> metal: 8 tuned loops -> metal out
+//   -> room input = pre-delayed input + Metal into room x Metal level x metal out
+//      -> early reflections (16 taps) -> 16-line feedback delay network -> room out
+//   wet = Room level x room out + Metal level x metal out
+//   -> width -> 48 dB/oct low cut -> optional high cut -> ducking -> added to the dry signal.
+//
+// Room: 16 delay lines, 0.5 to 1.5 x a mean delay of 3 ms (Room size 0) to 45 ms (100), mixed by a
+// 16 x 16 Hadamard matrix on every pass. Lines 0-7 are modulated by slow sines and read through a
+// 1st-order allpass (a fraction of a sample without dulling the tail); lines 8-15 are read at
+// whole samples, with linear interpolation only while Room size glides. Each line's gain sets the
+// decay time exactly, and a one-pole shelf makes frequencies above Room damping decay four times as
+// fast. The early reflections are 8 taps per side (a third of them from the other side) from 0.3 to
+// 3 x the mean delay, at a 1/distance level; four groups of them feed the network.
+//
+// Metal: each voice is a loop: delay -> 2 first-order allpasses -> damping shelf -> loop gain.
+// The allpasses delay low frequencies more than high ones, so the partials stretch upwards; their
+// phase delay at the voice's pitch is Inharmonicity x 0.6 of the period (up to the ratios of a free
+// metal bar, 1 : 2.9 : 5.2 : 7.6). The delay is set so that the whole loop is one period long at the
+// pitch, counting the allpasses' and the shelf's phase delay there, so the fundamental is in tune at
+// any setting. The loop gain sets Metal decay; above Metal damping the partials decay four times as
+// fast. Density mixes the voices with 12 rotations (3 butterfly stages), which keeps the energy:
+// 100 % is a full Hadamard mix. Pitches: the chord's intervals (plus held MIDI notes) are repeated
+// over Range octaves from the root at Octave, sorted, and given to voices 0-7 from low to high; voice
+// k has a fixed detune share and pan, so a chord change moves each voice to its nearest new pitch.
+// With Tuning on Free, the root is Pitch (Hz) and MIDI notes are ignored. Pitches glide in Glide ms,
+// linear in octaves. Parameters are worked out every 32 samples while anything moves. A guard turns
+// the metal's input down while its output is above -12 dBFS RMS. Strike: a peak follower of the
+// metal's input (instant attack, 20 ms hold, 60 ms release) and a copy with a 15 ms attack; below
+// 100 % the input is scaled by (slow / fast) ^ (2 x (1 - Strike)), so the onset of a hit reaches
+// the metal turned down while steady sounds pass.
+//
+// Ducking: the dry peak (held 20 ms) above Duck threshold dips the wet 1 dB per dB, up to Ducking;
+// 2 ms attack, and the dip recovers at Ducking dB per Duck release.
+//
+// Sleep: after a block in which the input after the pre-delay and both reverbs' outputs stayed below
+// -140 dB, the wet path stops until the input comes back.
+
+ext_tail_size = -1;
+first = 1;
+
+function p2(x) ( 2 ^ ceil(log(x) / log(2)); );
+PSZ = p2(2.05 * srate + 16); PMSK = PSZ - 1;    // pre-delay, per channel
+ESZ = p2(0.14 * srate + 16); EMSK = ESZ - 1;    // room input for the early reflections, per channel
+TSZ = p2(0.07 * srate + 16); TMSK = TSZ - 1;    // room line
+VSZ = p2(srate / 24 + 16); VMSK = VSZ - 1;      // metal voice
+pbase = 0;
+ebase = pbase + 2 * PSZ;
+tbase = ebase + 2 * ESZ;
+vbase = tbase + 16 * TSZ;
+arr = vbase + 8 * VSZ;
+memset(0, 0, arr + 512);
+
+tr = arr;            // 16 room line lengths (x mean delay)
+ert = arr + 16;      // 16 early reflection times (x mean delay)
+era = arr + 32;      // 16 early reflection gains
+erc = arr + 48;      // 16 early reflection sources (buffer base)
+cht = arr + 64;      // 15 chords x 8 intervals
+chn = arr + 184;     // 15 interval counts
+held = arr + 208;    // 128 held MIDI notes (counts)
+latch = arr + 336;   // 128 latched MIDI notes
+tones = arr + 464;   // up to 16 intervals
+vsm = arr + 480;     // 8 voice intervals
+pdbt = arr + 488;    // 14 note values for the pre-delay (in beats)
+
+SQ2 = sqrt(2);
+BW4A = 1.8477591; BW4B = 0.7653669;
+BW8A = 1.9615706; BW8B = 1.6629392; BW8C = 1.1111405; BW8D = 0.3901806;
+KF = 1 - exp(-32 / (0.04 * srate));         // filter cutoff glide, per control period
+HX_LEN = floor(0.01 * srate); HX_INV = 1 / HX_LEN;  // high cut slope crossfade
+CT = 32;                                   // metal control period (samples)
+KS = 1 - exp(-1 / (0.02 * srate));         // 20 ms smoothing for levels
+KT = 1 - exp(-CT / (0.05 * srate));        // 50 ms smoothing of metal parameters, per control period
+KENV = 1 - exp(-1 / (0.1 * srate));        // metal guard: 100 ms average of the output's power
+DATT = 1 - exp(-1 / (0.002 * srate));      // ducking attack
+DHOLD = floor(0.02 * srate);               // ducking peak hold
+XF_LEN = floor(0.02 * srate); XF_INV = 1 / XF_LEN;  // pre-delay crossfade
+LFMIN = log(24) / log(2);
+LFMAX = log(min(5000, srate / 8)) / log(2);
+LF440 = log(440) / log(2);
+GCAP = 0.5 * CT / log(2);                  // glide: at most half a sample of delay change per sample
+ROC = 0.24;                                // room level scale at a 10 ms mean delay
+ER_GAIN = 0.6;                             // early reflections at 100 %
+MG = 0.63;                                 // metal output scale
+RWIN = floor(0.04 * srate);                // Hold last: notes released this close together count as one release
+QUIET = 0.0000001;                         // -140 dB: below this the wet path sleeps
+SHOLD = floor(0.02 * srate);               // Strike: peak hold, so a steady low note reads as steady
+SREL = exp(-1 / (0.06 * srate));           // Strike: peak release
+SATT = 1 - exp(-1 / (0.015 * srate));      // Strike: the slow envelope's attack, which sets what counts as a hit
+
+rseed = 20261130;
+function rnd01() ( rseed *= 16807; rseed -= floor(rseed / 2147483647) * 2147483647; rseed / 2147483647; );
+function shuffle(a, cnt) local(i, j, t) (
+  i = cnt - 1;
+  loop(cnt - 1, j = floor(rnd01() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; i -= 1; );
+);
+
+i = 0;
+loop(16, tr[i] = 0.5 * 3 ^ ((i + 0.2 + 0.6 * rnd01()) / 16); i += 1; );
+shuffle(tr, 16);
+
+// early reflections: taps grow denser with time (sqrt spacing), gain 1/distance, random polarity
+k = 0;
+loop(2,
+  e = 0; i = 0;
+  loop(8,
+    j = 8 * k + i;
+    ert[j] = 0.3 + 2.7 * sqrt((i + 0.15 + 0.7 * rnd01()) / 8);
+    era[j] = (rnd01() < 0.5 ? -1 : 1) * 0.3 / ert[j];
+    erc[j] = ebase + ESZ * (i % 3 === 2 ? 1 - k : k);
+    e += sqr(era[j]);
+    i += 1;
+  );
+  i = 0; loop(8, era[8 * k + i] /= sqrt(e); i += 1; );
+  k += 1;
+);
+
+function chord(c, n, i0, i1, i2, i3, i4, i5, i6) (
+  chn[c] = n;
+  cht[8 * c] = i0; cht[8 * c + 1] = i1; cht[8 * c + 2] = i2; cht[8 * c + 3] = i3;
+  cht[8 * c + 4] = i4; cht[8 * c + 5] = i5; cht[8 * c + 6] = i6;
+);
+chord(0, 1, 0, 0, 0, 0, 0, 0, 0);      // Root only
+chord(1, 2, 0, 7, 0, 0, 0, 0, 0);      // Root and fifth
+chord(2, 3, 0, 3, 7, 0, 0, 0, 0);      // Minor triad
+chord(3, 3, 0, 4, 7, 0, 0, 0, 0);      // Major triad
+chord(4, 4, 0, 3, 7, 10, 0, 0, 0);     // Minor 7
+chord(5, 4, 0, 4, 7, 11, 0, 0, 0);     // Major 7
+chord(6, 4, 0, 4, 7, 10, 0, 0, 0);     // Dominant 7
+chord(7, 3, 0, 2, 7, 0, 0, 0, 0);      // Sus2
+chord(8, 3, 0, 5, 7, 0, 0, 0, 0);      // Sus4
+chord(9, 3, 0, 3, 6, 0, 0, 0, 0);      // Diminished
+chord(10, 5, 0, 3, 7, 10, 14, 0, 0);   // Minor 9
+chord(11, 7, 0, 2, 3, 5, 7, 8, 10);    // Natural minor
+chord(12, 7, 0, 2, 4, 5, 7, 9, 11);    // Major
+chord(13, 7, 0, 1, 3, 5, 7, 8, 10);    // Phrygian
+chord(14, 7, 0, 2, 3, 5, 7, 8, 11);    // Harmonic minor
+
+pdbt[0] = 1 / 32; pdbt[1] = 1 / 24; pdbt[2] = 1 / 16; pdbt[3] = 1 / 12; pdbt[4] = 1 / 8; pdbt[5] = 1 / 6;
+pdbt[6] = 3 / 16; pdbt[7] = 1 / 4; pdbt[8] = 1 / 3; pdbt[9] = 3 / 8; pdbt[10] = 1 / 2; pdbt[11] = 2 / 3;
+pdbt[12] = 3 / 4; pdbt[13] = 1;
+
+// ---- room line (lines 0-7 modulated, 8-15 plain)
+function rl_init(k) instance(buf, tb, w, lc, ls, lm, dlm, x, y, lp, z1, g, ge, dg, r, re, dr, pos) local(a) (
+  buf = tbase + k * TSZ; tb = tr[k];
+  w = 2 * $pi * 0.7 * (0.6 + 0.8 * ((k & 7) + rnd01()) / 8) / srate;
+  a = 2 * $pi * rnd01(); lc = cos(a); ls = sin(a);
+  lm = 0; dlm = 0; x = 0; y = 0; lp = 0; z1 = 0; g = 0; ge = 0; dg = 0; r = 0; re = 0; dr = 0; pos = 1;
+);
+function rl_clear() instance(x, y, lp, z1) ( x = 0; y = 0; lp = 0; z1 = 0; );
+// per block: decay gains, the whole-sample delay, and the modulation as a straight line to the sine's value
+// at the block's end (the sine is slow, so the line is within a hair of it)
+function rl_block() instance(tb, w, lc, ls, lm, dlm, g, ge, dg, r, re, dr, pos) local(gd, a, c, sn, t) (
+  g = ge; r = re;
+  gd = 10 ^ (-3 * tb * sfe / (p_rdecay * srate));
+  ge = gd; re = gd * gd * gd;               // above Room damping: four times the decay rate
+  first || rfresh ? ( g = ge; r = re; );
+  dg = (ge - g) / bs; dr = (re - r) / bs;
+  pos = floor(tb * sfe + 0.5);
+  lm = ls * md0;
+  a = w * bs; c = cos(a); sn = sin(a);
+  t = lc * c - ls * sn; ls = ls * c + lc * sn; lc = t;
+  a = 1 / sqrt(lc * lc + ls * ls); lc *= a; ls *= a;
+  dlm = (ls * mde - lm) / bs;
+);
+function rm_read() instance(buf, tb, lm, dlm, x, z1) local(d, m, a, q) (
+  d = tb * sf + lm; lm += dlm;
+  m = floor(d - 0.5); d -= m;               // whole samples m, and 0.5 <= d < 1.5 for the allpass
+  a = (1 - d) / (1 + d);
+  q = wpos - m;
+  x = a * (buf[q & TMSK] - z1) + buf[(q - 1) & TMSK];
+  z1 = x;
+);
+function rp_read() instance(buf, tb, pos, x) local(d, m, q) (
+  rmove ? (
+    d = tb * sf; m = floor(d); q = wpos - m;
+    x = buf[q & TMSK]; x += (d - m) * (buf[(q - 1) & TMSK] - x);
+  ) : (
+    x = buf[(wpos - pos) & TMSK];
+  );
+);
+function rl_damp() instance(x, y, lp, g, dg, r, dr) (
+  lp += rdc * (x - lp);
+  y = g * (lp + r * (x - lp));
+  g += dg; r += dr;
+);
+function rl_write(v) instance(buf, y) ( buf[wpos] = 0.25 * y + v; );
+
+// ---- early reflection tap
+function er_init(j) instance(src, tt, a, pos) ( src = erc[j]; tt = ert[j]; a = era[j]; pos = 1; );
+function er_block() instance(tt, pos) ( pos = floor(tt * sfe + 0.5); );
+function er_read() instance(src, tt, a, pos) local(d, m, q, s) (
+  rmove ? (
+    d = tt * sf; m = floor(d); q = epos - m;
+    s = src[q & EMSK]; s += (d - m) * (src[(q - 1) & EMSK] - s);
+  ) : (
+    s = src[(epos - pos) & EMSK];
+  );
+  a * s;
+);
+
+// ---- metal voice
+function mv_init(k, p) instance(buf, pl, pr, lf, lt, gs, dl, dd, dp, m, a1, a2, z1, z2, s1, s2, ap, dap, lp, g, dg, r, dr, ig, dig, mov, x, y) (
+  buf = vbase + k * VSZ;
+  pl = cos((p + 1) * $pi / 4); pr = sin((p + 1) * $pi / 4);
+  lf = LF440; lt = LF440; gs = 0; dl = 3; dd = 0; dp = 0; m = 1; a1 = 0; a2 = 0;
+  z1 = 0; z2 = 0; s1 = 0; s2 = 0; ap = 0; dap = 0; lp = 0; g = 0; dg = 0; r = 0; dr = 0; ig = 0; dig = 0; mov = 0; x = 0; y = 0;
+);
+function mv_clear() instance(z1, z2, s1, s2, lp, x, y) ( z1 = 0; z2 = 0; s1 = 0; s2 = 0; lp = 0; x = 0; y = 0; );
+function mv_target(semis) instance(lf, lt, gs) (
+  lt = LF440 + (semis - 69) / 12;
+  lt > LFMAX ? ( lt -= ceil(lt - LFMAX); );
+  lt < LFMIN ? ( lt += ceil(LFMIN - lt); );
+  mjump ? ( lf = lt; );
+  gs = abs(lt - lf) / max(1, p_glide * 0.001 * srate);
+);
+// Works out the loop for the pitch one control period (CT samples) ahead; delay, allpass coefficient, gains
+// and input gain then ramp there sample by sample. A glide moves the delay by at most half a sample per
+// sample, so the ringing already in the loop is never shifted by more than a factor of 1.5.
+function mv_tick() instance(lf, lt, gs, dl, dd, dp, m, a1, a2, ap, dap, g, dg, r, dr, ig, dig, mov)
+  local(f, w, pp, cw, sw, dre, dim, q, lre, lim, td, t, b, tb, dn, apn, gn, rn, ign, fr) (
+  lf !== lt ? (
+    t = min(gs * CT, GCAP * 2 ^ lf / srate);
+    lf < lt ? ( lf = min(lt, lf + t); ) : ( lf = max(lt, lf - t); );
+    mstill = 1;
+  );
+  f = 2 ^ lf; w = 2 * $pi * f / srate; pp = srate / f;
+  cw = cos(w); sw = sin(w);
+  gn = 10 ^ (-3 * pp / (mdec * srate)); rn = gn * gn * gn;
+  ign = sqrt(1 - gn * gn);
+  // phase delay of the damping shelf r + (1 - r) * LP at the pitch
+  dre = 1 - mcr * cw; dim = mcr * sw; q = mdc / (dre * dre + dim * dim);
+  lre = rn + (1 - rn) * dre * q; lim = -(1 - rn) * dim * q;
+  td = -atan2(lim, lre) / w;
+  // two allpasses, each with phase delay t at the pitch
+  t = max(1, min(minh * pp / 2, (pp - td - 2.6) / 2));
+  b = w * (1 - t) / 2; tb = tan(b);
+  apn = tb / (sw - tb * cw);
+  dn = pp - 2 * t - td;
+  mjump || (dn === dp && mov) ? (
+    // settled (or starting): exact values, no ramps
+    dl = dn; ap = apn; g = gn; r = rn; ig = ign;
+    dd = 0; dap = 0; dg = 0; dr = 0; dig = 0; mov = 0;
+    m = floor(dl - 1.5); fr = dl - m; t = 1 / ((fr + 1) * (fr + 2));
+    a1 = -2 * (fr - 2) * (fr + 2) * t; a2 = (fr - 1) * (fr - 2) * t;
+  ) : (
+    dn !== dp || apn !== ap || gn !== g ? (
+      dd = (dn - dl) / CT; dap = (apn - ap) / CT; dg = (gn - g) / CT; dr = (rn - r) / CT; dig = (ign - ig) / CT;
+      mov = 1;
+    );
+  );
+  dp = dn;
+);
+function mv_run() instance(buf, dl, dd, m, a1, a2, z1, z2, s1, s2, ap, dap, lp, g, dg, r, dr, ig, dig, mov, x, y) local(fr, t, q, u) (
+  mov ? (
+    dl += dd; ap += dap; g += dg; r += dr; ig += dig;
+    m = floor(dl - 1.5); fr = dl - m;
+    t = 1 / ((fr + 1) * (fr + 2));
+    a1 = -2 * (fr - 2) * (fr + 2) * t; a2 = (fr - 1) * (fr - 2) * t;
+  );
+  q = vpos - m;
+  x = a2 * buf[q & VMSK] + a1 * buf[(q - 1) & VMSK] + buf[(q - 2) & VMSK] - a1 * z1 - a2 * z2;
+  z2 = z1; z1 = x;
+  u = ap * x + s1; s1 = x - ap * u;
+  x = ap * u + s2; s2 = u - ap * x;
+  lp += mdc * (x - lp);
+  y = g * (lp + r * (x - lp));
+);
+function mv_write() instance(buf, pl, pr, ig, y) ( buf[vpos] = y + ig * (pl * xl + pr * xr) * mgin; );
+
+function metal_tick() local(t, u) (
+  mstill = 0;
+  t = mdlt - mdl; abs(t) > 0.0001 ? ( mdl += t * KT; mstill = 1; ) : ( mdl = mdlt; );
+  t = mflt - mfl; abs(t) > 0.0001 ? ( mfl += t * KT; mstill = 1; ) : ( mfl = mflt; );
+  t = minht - minh; abs(t) > 0.0001 ? ( minh += t * KT; mstill = 1; ) : ( minh = minht; );
+  t = mtht - mth; abs(t) > 0.0001 ? ( mth += t * KT; mstill = 1; ) : ( mth = mtht; );
+  mjump ? ( mdl = mdlt; mfl = mflt; minh = minht; mth = mtht; );
+  mdec = exp(mdl);
+  mdc = 1 - exp(-2 * $pi * exp(mfl) / srate); mcr = 1 - mdc;
+  // Density: the rotation's cosine and sine ramp over the control period too
+  t = cos(mth); u = sin(mth);
+  mjump || (abs(t - cth) < 0.0000001 && abs(u - sth) < 0.0000001) ? (
+    cth = t; sth = u; dcth = 0; dsth = 0;
+  ) : (
+    dcth = (t - cth) / CT; dsth = (u - sth) / CT;
+  );
+  mcmov = dcth !== 0 || dsth !== 0;
+  mcpl = mth > 0 || mcmov;
+  v0.mv_tick(); v1.mv_tick(); v2.mv_tick(); v3.mv_tick(); v4.mv_tick(); v5.mv_tick(); v6.mv_tick(); v7.mv_tick();
+  v0.mov || v1.mov || v2.mov || v3.mov || v4.mov || v5.mov || v6.mov || v7.mov || mcmov ? ( mstill = 1; );
+  mstill ? ( mdirty = 2; ) : ( mdirty -= 1; );
+  mjump = 0;
+);
+
+// pitch targets from Key, Chord, Octave, Range, Detune and the MIDI notes, or in Free from Pitch, Chord, Range, Detune
+function tune() local(c, n, i, j, t, src, lo, rootpc, root, found) (
+  c = p_chord; n = chn[c];
+  i = 0; loop(n, tones[i] = cht[8 * c + i]; i += 1; );
+  src = 0;
+  !p_tmode ? ( p_midi === 1 && nheld > 0 ? ( src = held; ) : ( p_midi === 2 && latched ? ( src = latch; ); ); );
+  rootpc = p_key;
+  src ? (
+    lo = -1; i = 0;
+    loop(128, lo < 0 && src[i] > 0 ? ( lo = i; ); i += 1; );
+    rootpc = lo % 12;
+    i = lo + 1;
+    loop(127 - lo,
+      src[i] > 0 && n < 16 ? (
+        found = 0; j = 0; loop(n, tones[j] === i - lo ? ( found = 1; ); j += 1; );
+        !found ? ( tones[n] = i - lo; n += 1; );
+      );
+      i += 1;
+    );
+  );
+  // sort the intervals and keep the lowest 8
+  i = 1;
+  loop(n - 1,
+    t = tones[i]; j = i - 1;
+    loop(i, tones[j] > t ? ( tones[j + 1] = tones[j]; j -= 1; ); );
+    tones[j + 1] = t;
+    i += 1;
+  );
+  n = min(n, 8);
+  i = 0; loop(8, vsm[i] = tones[i % n] + 12 * (floor(i / n) % p_range); i += 1; );
+  i = 1;
+  loop(7,
+    t = vsm[i]; j = i - 1;
+    loop(i, vsm[j] > t ? ( vsm[j + 1] = vsm[j]; j -= 1; ); );
+    vsm[j + 1] = t;
+    i += 1;
+  );
+  root = p_tmode ? 69 + 12 * log(p_pitch / 440) / log(2) : 12 * (p_oct + 1) + rootpc;
+  t = p_detune / 100;
+  v0.mv_target(root + vsm[0] - 0.5 * t); v1.mv_target(root + vsm[1] + 0.5 * t);
+  v2.mv_target(root + vsm[2] - t); v3.mv_target(root + vsm[3] + t);
+  v4.mv_target(root + vsm[4] - 0.25 * t); v5.mv_target(root + vsm[5] + 0.25 * t);
+  v6.mv_target(root + vsm[6] - 0.75 * t); v7.mv_target(root + vsm[7] + 0.75 * t);
+  mdirty = 2;
+);
+
+// ---- 2-pole state-variable filter stages (TPT), each instance with its own coefficients
+// Butterworth stage damping (1/Q): 12 dB/oct SQ2; 24 dB/oct BW4A, BW4B; 48 dB/oct BW8A to BW8D
+function svf_set(t, k) instance(a1, a2, a3, kk) ( a1 = 1 / (1 + t * (t + k)); a2 = t * a1; a3 = t * a2; kk = k; );
+function svf_hp(v) instance(a1, a2, a3, kk, i1, i2) local(v1, v2, v3) (
+  v3 = v - i2; v1 = a1 * i1 + a2 * v3; v2 = i2 + a2 * i1 + a3 * v3;
+  i1 = 2 * v1 - i1; i2 = 2 * v2 - i2; v - kk * v1 - v2;
+);
+function svf_lp(v) instance(a1, a2, a3, i1, i2) local(v1, v2, v3) (
+  v3 = v - i2; v1 = a1 * i1 + a2 * v3; v2 = i2 + a2 * i1 + a3 * v3;
+  i1 = 2 * v1 - i1; i2 = 2 * v2 - i2; v2;
+);
+function svf_reset() instance(i1, i2) ( i1 = 0; i2 = 0; );
+function tanw(f) ( tan($pi * min(f, 0.45 * srate) / srate); );
+
+// low cut: 2-pole high-pass on the wet input an octave below, and the 48 dB/oct high-pass on the wet output
+function lc_set() local(t) (
+  t = tanw(0.5 * exp(llc)); p0l.svf_set(t, SQ2); p0r.svf_set(t, SQ2);
+  t = tanw(exp(llc));
+  h1l.svf_set(t, BW8A); h2l.svf_set(t, BW8B); h3l.svf_set(t, BW8C); h4l.svf_set(t, BW8D);
+  h1r.svf_set(t, BW8A); h2r.svf_set(t, BW8B); h3r.svf_set(t, BW8C); h4r.svf_set(t, BW8D);
+);
+// high cut: one set of stages per slope, so a slope change can crossfade between two of them
+function hc_set() local(t) (
+  t = tanw(exp(lhc));
+  q1l.svf_set(t, SQ2); q1r.svf_set(t, SQ2);
+  q2al.svf_set(t, BW4A); q2bl.svf_set(t, BW4B); q2ar.svf_set(t, BW4A); q2br.svf_set(t, BW4B);
+  q3al.svf_set(t, BW8A); q3bl.svf_set(t, BW8B); q3cl.svf_set(t, BW8C); q3dl.svf_set(t, BW8D);
+  q3ar.svf_set(t, BW8A); q3br.svf_set(t, BW8B); q3cr.svf_set(t, BW8C); q3dr.svf_set(t, BW8D);
+);
+function hc_reset(mode) (
+  mode === 1 ? ( q1l.svf_reset(); q1r.svf_reset(); );
+  mode === 2 ? ( q2al.svf_reset(); q2bl.svf_reset(); q2ar.svf_reset(); q2br.svf_reset(); );
+  mode === 3 ? ( q3al.svf_reset(); q3bl.svf_reset(); q3cl.svf_reset(); q3dl.svf_reset();
+                 q3ar.svf_reset(); q3br.svf_reset(); q3cr.svf_reset(); q3dr.svf_reset(); );
+);
+// filters hl, hr in place with the stages of one slope (0: off)
+function hc_run(mode) (
+  mode === 1 ? ( hl = q1l.svf_lp(hl); hr = q1r.svf_lp(hr); ) : (
+  mode === 2 ? ( hl = q2bl.svf_lp(q2al.svf_lp(hl)); hr = q2br.svf_lp(q2ar.svf_lp(hr)); ) : (
+  mode === 3 ? ( hl = q3dl.svf_lp(q3cl.svf_lp(q3bl.svf_lp(q3al.svf_lp(hl))));
+                 hr = q3dr.svf_lp(q3cr.svf_lp(q3br.svf_lp(q3ar.svf_lp(hr)))); ); ); );
+);
+// cutoffs glide over about 40 ms, in steps of one control period
+function filter_tick() local(t) (
+  fmov = 0;
+  t = llct - llc;
+  t !== 0 ? (
+    abs(t) > 0.0001 ? ( llc += t * KF; fmov = 1; ) : ( llc = llct; );
+    lc_set();
+  );
+  t = lhct - lhc;
+  t !== 0 ? (
+    abs(t) > 0.0001 ? ( lhc += t * KF; fmov = 1; ) : ( lhc = lhct; );
+    hc_set();
+  );
+);
+
+function room_reset() (
+  memset(ebase, 0, tbase + 16 * TSZ - ebase);
+  r0.rl_clear(); r1.rl_clear(); r2.rl_clear(); r3.rl_clear(); r4.rl_clear(); r5.rl_clear(); r6.rl_clear(); r7.rl_clear();
+  r8.rl_clear(); r9.rl_clear(); r10.rl_clear(); r11.rl_clear(); r12.rl_clear(); r13.rl_clear(); r14.rl_clear(); r15.rl_clear();
+);
+function metal_reset() (
+  memset(vbase, 0, 8 * VSZ);
+  v0.mv_clear(); v1.mv_clear(); v2.mv_clear(); v3.mv_clear(); v4.mv_clear(); v5.mv_clear(); v6.mv_clear(); v7.mv_clear();
+  menv = 0;
+);
+
+function read_sliders() (
+  p_dry = s_dry < 0.5;
+  p_room = min(12, max(-60, s_room));
+  p_metal = min(12, max(-60, s_metal));
+  p_pdmode = s_pdmode >= 0.5;
+  p_pdms = min(500, max(0, s_pdms));
+  p_pdnote = min(13, max(0, floor(s_pdnote + 0.5)));
+  p_lcut = min(2000, max(20, s_lcut));
+  p_hcmode = min(3, max(0, floor(s_hcmode + 0.5)));
+  p_hcut = min(20000, max(500, s_hcut));
+  p_width = min(100, max(0, s_width));
+  p_duck = min(40, max(0, s_duck));
+  p_dthr = min(0, max(-60, s_dthr));
+  p_drel = min(2000, max(10, s_drel));
+  p_rsize = min(100, max(0, s_rsize));
+  p_rdecay = min(10, max(0.1, s_rdecay));
+  p_rdamp = min(20000, max(500, s_rdamp));
+  p_er = min(100, max(0, s_er));
+  p_rmod = min(100, max(0, s_rmod));
+  p_tmode = s_tmode >= 0.5;
+  p_pitch = min(2000, max(24, s_pitch));
+  p_key = min(11, max(0, floor(s_key + 0.5)));
+  p_chord = min(14, max(0, floor(s_chord + 0.5)));
+  p_oct = min(5, max(0, floor(s_oct + 0.5))) + 1;
+  p_range = min(3, max(0, floor(s_range + 0.5))) + 1;
+  p_midi = min(2, max(0, floor(s_midi + 0.5)));
+  p_glide = min(2000, max(1, s_glide));
+  p_mdecay = min(30, max(0.1, s_mdecay));
+  p_mdamp = min(20000, max(500, s_mdamp));
+  p_inh = min(100, max(0, s_inh));
+  p_detune = min(50, max(0, s_detune));
+  p_dens = min(100, max(0, s_dens));
+  p_strike = min(100, max(0, s_strike));
+  p_m2r = min(100, max(0, s_m2r));
+);
+read_sliders();
+
+r0.rl_init(0); r1.rl_init(1); r2.rl_init(2); r3.rl_init(3); r4.rl_init(4); r5.rl_init(5); r6.rl_init(6); r7.rl_init(7);
+r8.rl_init(8); r9.rl_init(9); r10.rl_init(10); r11.rl_init(11); r12.rl_init(12); r13.rl_init(13); r14.rl_init(14); r15.rl_init(15);
+e0.er_init(0); e1.er_init(1); e2.er_init(2); e3.er_init(3); e4.er_init(4); e5.er_init(5); e6.er_init(6); e7.er_init(7);
+e8.er_init(8); e9.er_init(9); e10.er_init(10); e11.er_init(11); e12.er_init(12); e13.er_init(13); e14.er_init(14); e15.er_init(15);
+// voices from low to high pitch: alternately left and right, wider as they go up
+v0.mv_init(0, -0.3); v1.mv_init(1, 0.4); v2.mv_init(2, -0.5); v3.mv_init(3, 0.6);
+v4.mv_init(4, -0.7); v5.mv_init(5, 0.8); v6.mv_init(6, -0.9); v7.mv_init(7, 1);
+p0l.svf_reset(); p0r.svf_reset();
+h1l.svf_reset(); h1r.svf_reset(); h2l.svf_reset(); h2r.svf_reset(); h3l.svf_reset(); h3r.svf_reset(); h4l.svf_reset(); h4r.svf_reset();
+hc_reset(1); hc_reset(2); hc_reset(3);
+llc = llct = log(p_lcut); lhc = lhct = log(p_hcut); lc_set(); hc_set(); fmov = 0;
+hcm = p_hcmode; hco = 0; hxf = 0;
+pw = 0; epos = 0; wpos = 0; vpos = 0;
+sf = 0; sfe = 0; mde = 0; ice = 0; rmove = 0; rig = 1;
+room_on = 0; metal_on = 0; rfresh = 0; mjump = 1; mdirty = 2; tickc = 0;
+rlg = 0; mlg = 0; m2g = 0; erg = 0; dryg = p_dry; wd = p_width / 100;
+nheld = 0; latched = 0; mchg = 0; hl_open = 0; hl_t = 0; btime = 0;
+dpk = 0; dhc = 0; dgr = 0; menv = 0; mig = 1; mge = 1; mgin = 1;
+spk = 0; shc = 0; ssl = 0; sxe = 0; sxt = 0;
+xl = 0; xr = 0; ml = 0; mr = 0; wl = 0; wr = 0; asleep = 0; qpk = 0;
+
+@slider
+read_sliders();
+slider_show(2 ^ 4, !p_pdmode);           // Pre-delay (ms)
+slider_show(2 ^ 5, p_pdmode);            // Pre-delay (note)
+slider_show(2 ^ 8, p_hcmode > 0);        // High cut (Hz)
+slider_show(2 ^ 11 + 2 ^ 12, p_duck > 0); // Duck threshold, Duck release
+slider_show(2 ^ 19, p_tmode);            // Pitch (Hz)
+slider_show(2 ^ 20 + 2 ^ 22 + 2 ^ 24, !p_tmode); // Key, Octave, MIDI notes
+t = (p_pdmode ? 2 : p_pdms / 1000) + 0.1;
+p_room > -60 ? ( t += 1.6 * p_rdecay + 0.15; );
+p_metal > -60 ? ( t += 1.6 * p_mdecay; );
+ext_tail_size = ceil(t * srate);
+tdirty = 1;
+
+@block
+bs = max(1, samplesblock);
+kb = 1 - exp(-bs / (0.15 * srate));
+
+// MIDI in
+while (midirecv(ofs, m1, m2, m3)) (
+  t = m1 & 240;
+  t === 144 && m3 > 0 ? (
+    held[m2] += 1; mchg = 1; hl_open = 0;
+  ) : (
+    u = t === 128 || t === 144 ? m2 + 1 : (t === 176 && (m2 === 120 || m2 === 123) ? -1 : 0);
+    u !== 0 ? (
+      // a release starts a run of releases; Hold last keeps the notes from before it unless notes stay held
+      !hl_open ? ( hl_open = 1; hl_t = btime + ofs; );
+      u > 0 ? ( held[m2] = max(0, held[m2] - 1); ) : ( memset(held, 0, 128); );
+      mchg = 1;
+    );
+  );
+  midisend(ofs, m1, m2, m3);
+);
+// MIDI end
+mchg ? (
+  mchg = 0;
+  nheld = 0; i = 0;
+  loop(128, held[i] > 0 ? ( nheld += 1; ); i += 1; );
+  nheld === 0 ? ( hl_open = 0; );
+  !hl_open && nheld > 0 ? ( i = 0; loop(128, latch[i] = held[i] > 0; i += 1; ); latched = 1; );
+  p_midi > 0 ? ( tdirty = 1; );
+);
+// Hold last: the latch follows the held notes, but a run of releases changes it only once some notes
+// have stayed held for RWIN, so a chord let go note by note stays a chord
+hl_open && btime - hl_t >= RWIN ? (
+  hl_open = 0;
+  i = 0; loop(128, latch[i] = held[i] > 0; i += 1; );
+  p_midi === 2 ? ( tdirty = 1; );
+);
+
+// ---- which reverbs run; one that stops is cleared, so it starts again from silence
+t = p_room > -60;
+!t && room_on && rlg < 0.00001 ? ( room_on = 0; rlg = 0; room_reset(); );
+rfresh = t && !room_on;
+rfresh ? ( room_on = 1; );
+u = p_metal > -60;
+!u && metal_on && mlg < 0.00001 ? ( metal_on = 0; mlg = 0; metal_reset(); );
+!metal_on && u ? ( metal_on = 1; mjump = 1; tdirty = 1; mge = 0; );
+rlt = p_room > -60 ? 10 ^ (p_room / 20) : 0;
+mlt = p_metal > -60 ? 10 ^ (p_metal / 20) : 0;
+m2t = metal_on && room_on && p_room > -60 ? p_m2r / 100 : 0;
+
+// ---- pre-delay in whole samples; a change crossfades over 20 ms
+t = p_pdmode ? min(2, pdbt[p_pdnote] * 60 / max(tempo, 1)) : p_pdms / 1000;
+t = floor(t * srate + 0.5);
+first ? ( pda = t; pdb = t; xfn = 0; );
+t !== pda && xfn <= 0 ? ( pdb = pda; pda = t; xfn = XF_LEN; );
+
+// ---- room
+room_on ? (
+  // mean delay in samples, 3 ms to 45 ms; it glides, the longest early reflection at most 1/4 sample per sample
+  sf = sfe;
+  t = 0.003 * 15 ^ (p_rsize / 100) * srate;
+  first || rfresh ? ( sf = t; );
+  u = max(-0.08 * bs, min(0.08 * bs, (t - sf) * kb));
+  sfe = abs(t - sf - u) < 0.001 ? t : sf + u;
+  sfi = (sfe - sf) / bs;
+  rmove = sfi !== 0;
+  // modulation depth: up to 1 ms, and at most a tenth of the shortest line
+  t = p_rmod / 100 * min(0.001 * srate, 0.05 * sfe);
+  md0 = first || rfresh ? t : mde;
+  mde = md0 + (t - md0) * kb;
+  t = log(p_rdamp); ldr = first || rfresh ? t : ldr + (t - ldr) * kb;
+  rdc = 1 - exp(-2 * $pi * exp(ldr) / srate);
+  r0.rl_block(); r1.rl_block(); r2.rl_block(); r3.rl_block(); r4.rl_block(); r5.rl_block(); r6.rl_block(); r7.rl_block();
+  r8.rl_block(); r9.rl_block(); r10.rl_block(); r11.rl_block(); r12.rl_block(); r13.rl_block(); r14.rl_block(); r15.rl_block();
+  e0.er_block(); e1.er_block(); e2.er_block(); e3.er_block(); e4.er_block(); e5.er_block(); e6.er_block(); e7.er_block();
+  e8.er_block(); e9.er_block(); e10.er_block(); e11.er_block(); e12.er_block(); e13.er_block(); e14.er_block(); e15.er_block();
+  // input scale: keeps the level of a sustained sound the same at every size; on the input, so a size
+  // change doesn't change the level of the tail already in the lines
+  ic0 = ice;
+  ice = 0.5 * ROC * (sfe / (0.01 * srate)) ^ 0.4;
+  first || rfresh ? ( ic0 = ice; );
+  ic = ic0; ici = (ice - ic0) / bs;
+  rfresh ? ( rig = 0; );
+  ert_t = p_er / 100 * ER_GAIN;
+);
+
+// ---- metal
+metal_on ? (
+  tdirty ? ( tune(); tdirty = 0; );
+  mdlt = log(p_mdecay);
+  mflt = log(p_mdamp);
+  minht = 0.6 * p_inh / 100;
+  mtht = sqr(p_dens / 100) * $pi / 4;
+  (mdlt !== mdl || mflt !== mfl || minht !== minh || mtht !== mth) ? ( mdirty = 2; );
+  mjump ? ( metal_tick(); tickc = CT; );
+  // guard: holds the metal at -12 dBFS RMS at most, turning its input down 4 dB per dB above
+  mg0 = mge;
+  t = 0.0625 / (menv + 0.0000000001);
+  mge = min(1, t * t);
+  mig = mg0; mgi = (mge - mg0) / bs;
+  sxt = 2 * (1 - p_strike / 100);
+);
+
+// ---- filters: a new cutoff glides there in the control ticks; a new high cut slope crossfades over 10 ms
+llct = log(p_lcut); lhct = log(p_hcut);
+llct !== llc || lhct !== lhc ? ( fmov = 1; );
+p_hcmode !== hcm ? ( hco = hcm; hcm = p_hcmode; hc_reset(hcm); hxf = HX_LEN; );
+
+// ---- ducking
+duck_on = p_duck > 0 || dgr > 0;
+drs = max(p_duck, dgr) / (p_drel * 0.001 * srate);
+dthl = 10 ^ (p_dthr / 20);
+
+wdt = p_width / 100;
+
+// sleep after a silent block: the input after the pre-delay and both reverbs' outputs
+asleep = !first && qpk < QUIET; qpk = 0;
+btime += bs;
+first = 0;
+
+@sample
+inl = spl0; inr = spl1;
+
+// pre-delay
+pbase[pw] = inl; pbase[PSZ + pw] = inr;
+q = (pw - pda) & PMSK; xl = pbase[q]; xr = pbase[PSZ + q];
+xfn > 0 ? (
+  u = xfn * XF_INV;
+  q = (pw - pdb) & PMSK;
+  xl += u * (pbase[q] - xl); xr += u * (pbase[PSZ + q] - xr);
+  xfn -= 1;
+);
+pw = (pw + 1) & PMSK;
+asleep && abs(xl) + abs(xr) > QUIET ? ( asleep = 0; );
+
+// control ticks: metal and filter parameters while they move
+tickc -= 1;
+tickc <= 0 ? (
+  tickc = CT;
+  metal_on && mdirty > 0 ? ( metal_tick(); );
+  fmov ? ( filter_tick(); );
+);
+
+asleep ? ( wl = 0; wr = 0; ) : (
+xl = p0l.svf_hp(xl); xr = p0r.svf_hp(xr);
+
+// metal
+ml = 0; mr = 0;
+metal_on ? (
+  mlg += (mlt - mlg) * KS;
+  // Strike: below 100 %, the onset of a hit reaches the metal turned down by (slow / fast envelope) ^ sxe
+  sxt > 0 || sxe > 0.0001 ? (
+    sxe += (sxt - sxe) * KS;
+    t = max(abs(xl), abs(xr));
+    t >= spk ? ( spk = t; shc = SHOLD; ) : ( shc > 0 ? ( shc -= 1; ) : ( spk *= SREL; ); );
+    spk > ssl ? ( ssl += (spk - ssl) * SATT; ) : ( ssl = spk; );
+    mgin = mig * (ssl / (spk + 0.0000000001)) ^ sxe;
+  ) : (
+    sxe = 0; mgin = mig;
+  );
+  v0.mv_run(); v1.mv_run(); v2.mv_run(); v3.mv_run(); v4.mv_run(); v5.mv_run(); v6.mv_run(); v7.mv_run();
+  ml = MG * (v0.pl * v0.y + v1.pl * v1.y + v2.pl * v2.y + v3.pl * v3.y + v4.pl * v4.y + v5.pl * v5.y + v6.pl * v6.y + v7.pl * v7.y);
+  mr = MG * (v0.pr * v0.y + v1.pr * v1.y + v2.pr * v2.y + v3.pr * v3.y + v4.pr * v4.y + v5.pr * v5.y + v6.pr * v6.y + v7.pr * v7.y);
+  mcmov ? ( cth += dcth; sth += dsth; );
+  mcpl ? (
+    t = v0.y; v0.y = cth * t - sth * v1.y; v1.y = sth * t + cth * v1.y;
+    t = v2.y; v2.y = cth * t - sth * v3.y; v3.y = sth * t + cth * v3.y;
+    t = v4.y; v4.y = cth * t - sth * v5.y; v5.y = sth * t + cth * v5.y;
+    t = v6.y; v6.y = cth * t - sth * v7.y; v7.y = sth * t + cth * v7.y;
+    t = v0.y; v0.y = cth * t - sth * v2.y; v2.y = sth * t + cth * v2.y;
+    t = v1.y; v1.y = cth * t - sth * v3.y; v3.y = sth * t + cth * v3.y;
+    t = v4.y; v4.y = cth * t - sth * v6.y; v6.y = sth * t + cth * v6.y;
+    t = v5.y; v5.y = cth * t - sth * v7.y; v7.y = sth * t + cth * v7.y;
+    t = v0.y; v0.y = cth * t - sth * v4.y; v4.y = sth * t + cth * v4.y;
+    t = v1.y; v1.y = cth * t - sth * v5.y; v5.y = sth * t + cth * v5.y;
+    t = v2.y; v2.y = cth * t - sth * v6.y; v6.y = sth * t + cth * v6.y;
+    t = v3.y; v3.y = cth * t - sth * v7.y; v7.y = sth * t + cth * v7.y;
+  );
+  v0.mv_write(); v1.mv_write(); v2.mv_write(); v3.mv_write(); v4.mv_write(); v5.mv_write(); v6.mv_write(); v7.mv_write();
+  vpos = (vpos + 1) & VMSK;
+  mig += mgi;
+  menv += (0.5 * (ml * ml + mr * mr) - menv) * KENV;
+);
+
+// room
+rvl = 0; rvr = 0;
+room_on ? (
+  m2g += (m2t - m2g) * KS;
+  rig += (1 - rig) * KS;
+  t = m2g * mlg; ebase[epos] = rig * (xl + t * ml); ebase[ESZ + epos] = rig * (xr + t * mr);
+  g0 = e0.er_read() + e2.er_read() + e4.er_read() + e6.er_read();
+  g1 = e1.er_read() + e3.er_read() + e5.er_read() + e7.er_read();
+  g2 = e8.er_read() + e10.er_read() + e12.er_read() + e14.er_read();
+  g3 = e9.er_read() + e11.er_read() + e13.er_read() + e15.er_read();
+  epos = (epos + 1) & EMSK;
+  r0.rm_read(); r1.rm_read(); r2.rm_read(); r3.rm_read(); r4.rm_read(); r5.rm_read(); r6.rm_read(); r7.rm_read();
+  r8.rp_read(); r9.rp_read(); r10.rp_read(); r11.rp_read(); r12.rp_read(); r13.rp_read(); r14.rp_read(); r15.rp_read();
+  erg += (ert_t - erg) * KS;
+  rvl = (r0.x - r1.x + r2.x - r3.x + r4.x - r5.x + r6.x - r7.x + r8.x - r9.x + r10.x - r11.x + r12.x - r13.x + r14.x - r15.x) + erg * (g0 + g1);
+  rvr = (r0.x + r1.x - r2.x - r3.x + r4.x + r5.x - r6.x - r7.x + r8.x + r9.x - r10.x - r11.x + r12.x + r13.x - r14.x - r15.x) + erg * (g2 + g3);
+  r0.rl_damp(); r1.rl_damp(); r2.rl_damp(); r3.rl_damp(); r4.rl_damp(); r5.rl_damp(); r6.rl_damp(); r7.rl_damp();
+  r8.rl_damp(); r9.rl_damp(); r10.rl_damp(); r11.rl_damp(); r12.rl_damp(); r13.rl_damp(); r14.rl_damp(); r15.rl_damp();
+  t = r0.y; r0.y = t + r1.y; r1.y = t - r1.y; t = r2.y; r2.y = t + r3.y; r3.y = t - r3.y;
+  t = r4.y; r4.y = t + r5.y; r5.y = t - r5.y; t = r6.y; r6.y = t + r7.y; r7.y = t - r7.y;
+  t = r8.y; r8.y = t + r9.y; r9.y = t - r9.y; t = r10.y; r10.y = t + r11.y; r11.y = t - r11.y;
+  t = r12.y; r12.y = t + r13.y; r13.y = t - r13.y; t = r14.y; r14.y = t + r15.y; r15.y = t - r15.y;
+  t = r0.y; r0.y = t + r2.y; r2.y = t - r2.y; t = r1.y; r1.y = t + r3.y; r3.y = t - r3.y;
+  t = r4.y; r4.y = t + r6.y; r6.y = t - r6.y; t = r5.y; r5.y = t + r7.y; r7.y = t - r7.y;
+  t = r8.y; r8.y = t + r10.y; r10.y = t - r10.y; t = r9.y; r9.y = t + r11.y; r11.y = t - r11.y;
+  t = r12.y; r12.y = t + r14.y; r14.y = t - r14.y; t = r13.y; r13.y = t + r15.y; r15.y = t - r15.y;
+  t = r0.y; r0.y = t + r4.y; r4.y = t - r4.y; t = r1.y; r1.y = t + r5.y; r5.y = t - r5.y;
+  t = r2.y; r2.y = t + r6.y; r6.y = t - r6.y; t = r3.y; r3.y = t + r7.y; r7.y = t - r7.y;
+  t = r8.y; r8.y = t + r12.y; r12.y = t - r12.y; t = r9.y; r9.y = t + r13.y; r13.y = t - r13.y;
+  t = r10.y; r10.y = t + r14.y; r14.y = t - r14.y; t = r11.y; r11.y = t + r15.y; r15.y = t - r15.y;
+  t = r0.y; r0.y = t + r8.y; r8.y = t - r8.y; t = r1.y; r1.y = t + r9.y; r9.y = t - r9.y;
+  t = r2.y; r2.y = t + r10.y; r10.y = t - r10.y; t = r3.y; r3.y = t + r11.y; r11.y = t - r11.y;
+  t = r4.y; r4.y = t + r12.y; r12.y = t - r12.y; t = r5.y; r5.y = t + r13.y; r13.y = t - r13.y;
+  t = r6.y; r6.y = t + r14.y; r14.y = t - r14.y; t = r7.y; r7.y = t + r15.y; r15.y = t - r15.y;
+  g0 *= ic; g1 *= ic; g2 *= ic; g3 *= ic;
+  r0.rl_write(g0); r1.rl_write(g1); r2.rl_write(g2); r3.rl_write(g3);
+  r4.rl_write(-g0); r5.rl_write(-g1); r6.rl_write(-g2); r7.rl_write(-g3);
+  r8.rl_write(g1); r9.rl_write(-g0); r10.rl_write(g3); r11.rl_write(-g2);
+  r12.rl_write(-g1); r13.rl_write(g0); r14.rl_write(-g3); r15.rl_write(g2);
+  wpos = (wpos + 1) & TMSK;
+  sf += sfi; ic += ici;
+);
+
+// wet: levels, width, low cut, high cut, ducking
+rlg += (rlt - rlg) * KS; wd += (wdt - wd) * KS;
+wl = rlg * rvl + mlg * ml; wr = rlg * rvr + mlg * mr;
+t = 0.5 * (wl + wr); u = 0.5 * (wl - wr) * wd; wl = t + u; wr = t - u;
+wl = h4l.svf_hp(h3l.svf_hp(h2l.svf_hp(h1l.svf_hp(wl)))); wr = h4r.svf_hp(h3r.svf_hp(h2r.svf_hp(h1r.svf_hp(wr))));
+hl = wl; hr = wr; hc_run(hcm);
+hxf > 0 ? (
+  u = hxf * HX_INV; hxf -= 1;
+  t = hl; v = hr; hl = wl; hr = wr; hc_run(hco);
+  wl = t + u * (hl - t); wr = v + u * (hr - v);
+) : (
+  wl = hl; wr = hr;
+);
+qpk = max(qpk, abs(xl) + abs(xr) + abs(ml) + abs(mr) + abs(rvl) + abs(rvr));
+);
+
+duck_on ? (
+  t = max(abs(inl), abs(inr));
+  t >= dpk ? ( dpk = t; dhc = DHOLD; ) : ( dhc > 0 ? ( dhc -= 1; ) : ( dpk = t; ); );
+  t = dpk > dthl ? min(p_duck, 8.6858896 * log(dpk) - p_dthr) : 0;
+  t > dgr ? ( dgr += (t - dgr) * DATT; ) : ( dgr = max(t, dgr - drs); );
+  dgr > 0 ? ( t = exp(-0.11512925 * dgr); wl *= t; wr *= t; );
+);
+
+dryg += (p_dry - dryg) * KS;
+spl0 = dryg * inl + wl;
+spl1 = dryg * inr + wr;

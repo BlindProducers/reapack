@@ -1,0 +1,543 @@
+desc:BP Bass Enhancer
+author: Blind Producers
+version: 1.1
+tags: bass sub enhancer octaver subharmonic saturation crossover linear-phase
+changelog:
+  Renamed controls
+about:
+  Splits off the low band and adds two generators to it: Fundamental at the original pitch and Octave down an octave below it. The generators run on the mono low band.
+  - Crossover sets the split from 20 to 200 Hz, Slope its steepness from 12 to 120 dB/oct. The low band and the rest sum back to the input.
+  - Linear phase delays the output by 200 ms plus one FFT block (221 ms at 48 kHz), which REAPER compensates. Minimum phase has no latency.
+  - Each generator has an amount, a brightness that moves its low-pass up to an octave either side of the crossover, and a distortion from clean (-100 %) through soft clipping (0 %) to added harmonics (100 %).
+  - Dry level scales the whole dry signal and Dry lows its low band. Generators sets the level of both generators, and Low cut adds a high-pass to them. Solo lows plays only the dry low band and the generators.
+slider1:p_gin=0<-24,24,0.1>Input gain (dB)
+slider2:p_gout=0<-24,24,0.1>Output gain (dB)
+slider3:p_dry=0<-60,0,0.1>Dry level (dB)
+slider4:p_drylo=0<-60,0,0.1>Dry lows (dB)
+slider5:p_gen=0<-60,0,0.1>Generators (dB)
+slider6:p_lcut=0<0,1,1{Off,On}>Low cut
+slider7:p_lcutf=30<20,200,0.1:log>Low cut (Hz)
+slider8:p_xover=100<20,200,0.1:log>Crossover (Hz)
+slider9:p_slope=1<0,5,1{12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct,120 dB/oct}>Slope
+slider10:p_lin=1<0,1,1{Minimum,Linear}>Phase
+slider11:p_solo=0<0,1,1{Off,On}>Solo lows
+slider12:p_fund=1<0,1,1{Off,On}>Fundamental
+slider13:p_famt=50<0,100,0.1>Fundamental amount (%)
+slider14:p_fbri=0<-100,100,0.1>Fundamental brightness (%)
+slider15:p_fdist=0<-100,100,0.1>Fundamental distortion (%)
+slider16:p_oct=0<0,1,1{Off,On}>Octave down
+slider17:p_oamt=50<0,100,0.1>Octave down amount (%)
+slider18:p_obri=0<-100,100,0.1>Octave down brightness (%)
+slider19:p_odist=0<-100,100,0.1>Octave down distortion (%)
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow
+//   x = input * Input gain, per channel
+//   crossover at R = Crossover: lo (low band) and hi (the rest)
+//   generators on m = (lo L + lo R) / 2 (A = amount / 100, B = brightness / 100):
+//     Fundamental  sqrt(A) * LP2(R * 2^B) (shape(10^A * m))
+//     Octave down  2 sqrt(A) * LP2(Rs) (shape(10^A * LP4(Rs)(m * flip-flop(m)))), Rs = R * 2^B
+//     (LPn = Butterworth low-pass of order n; shape() applies Distortion)
+//   wet = Generators * (Low cut: optional 2nd-order high-pass) (sum of generators)
+//   out = (Dry level * (hi + Dry lows * lo) + wet) * Output gain
+//   Solo lows: (Dry lows * lo + wet) * Output gain
+// Crossover: Linkwitz-Riley, two bilinear Butterworth low-passes of order n in series (n = 1, 2, 4, 6, 8, 10 for
+//   12 to 120 dB/oct); hi = allpass(x) - lo, which equals the inverted-as-needed high-pass pair.
+// Linear phase: a zero-phase FIR with the crossover's magnitude, 2 hl + 1 taps (hl = 200 ms), run as a uniformly
+//   partitioned FFT convolution of L + iR in blocks of blk; latency hl + blk; hi = delayed x - lo.
+//   Filter and input spectra are stored bin by bin so mem_multiply_sum does the partition sums natively.
+// Departures from the plugin this is modelled on: the even distortion term passes a 5 Hz DC blocker; a flip-flop
+//   resets to -1 after 50 ms below -120 dBFS; gains, frequencies and mode changes are smoothed.
+
+sq2 = sqrt(2);
+k41 = 2 * sin($pi / 8);        // damping of the two 4th-order Butterworth sections
+k42 = 2 * sin(3 * $pi / 8);
+q_thr = 10 ^ -10;              // input below this counts as silence (REAPER adds 1e-16)
+ff_thr = 0.000001;             // flip-flop reset level, -120 dBFS
+ff_hold = floor(0.05 * srate);
+dc_r = exp(-2 * $pi * 5 / srate);
+sm_c = 1 - exp(-1 / (0.004 * srate));  // three 4 ms one-poles in series: starts with zero slope
+sm_len = ceil(0.12 * srate);           // then snapped to the target
+xo_step = 1 / (0.03 * srate);          // 30 ms crossfade when the slope changes in minimum phase
+
+function geometry() local(n)
+(
+  blk = 1024;
+  while (srate > 50000 * blk / 1024) ( blk *= 2; );
+  inv_blk = 1 / blk;
+  hl = floor(0.2 * srate + 0.5);
+  lat = hl + blk;
+  np = ceil((2 * hl + 1) / blk);       // partitions
+  nd = 1024;
+  while (nd < 3 * hl) ( nd *= 2; );    // design grid
+  nc = min(nd, 32768);                 // largest EEL2 FFT
+  npoly = nd / nc;
+  idle_n = lat + srate;
+  m_hdr = 0;            // [0] srate of the ln tan table, [1..3] and [4..6] srate, crossover frequency and slope of slots 0 and 1, [8] active slot
+  m_des = 65536;        // design FFT buffer
+  m_lnt = m_des + 65536;
+  m_h = m_lnt + nd / 2 + 1;
+  n = ceil((m_h + hl + 1) / (4 * blk)) * 4 * blk;
+  m_wrk = n; n += 4 * blk;   // FFT buffers stay inside one 65536-slot page
+  m_ya = n;  n += 4 * blk;
+  m_yb = n;  n += 4 * blk;
+  m_inb = n; n += 4 * blk;
+  m_hr0 = n; n += 2 * blk * np;
+  m_hi0 = n; n += 2 * blk * np;
+  m_hr1 = n; n += 2 * blk * np;
+  m_hi1 = n; n += 2 * blk * np;
+  m_xr = n;  n += 4 * blk * np;
+  m_xi = n;  n += 4 * blk * np;
+  m_dly = n; n += 2 * lat;
+  m_xo = n;  n += 512;
+  m_end = n;
+  xo_a = m_xo;
+  xo_b = m_xo + 256;
+);
+
+function build_lnt() local(j)
+(
+  m_lnt[0] = -1000;
+  j = 1;
+  loop(nd / 2 - 1, m_lnt[j] = log(tan($pi * j / nd)); j += 1; );
+  m_lnt[nd / 2] = 1000;
+  m_hdr[0] = srate;
+  m_hdr[1] = m_hdr[4] = 0;
+);
+
+function db_gain(d) ( d <= -60 ? 0 : 10 ^ (d / 20); );
+
+// --- linear-phase crossover ---
+
+// Butterworth order of each low-pass for a Crossover slope index
+function xo_order(sp) ( sp === 0 ? 1 : 2 * sp; );
+
+// low-band magnitude at design bin j: |LP|^2 = 1 / (1 + (tan(w/2) / tan(wc/2))^(2n))
+function mag(j) ( 1 / (1 + exp(max(-600, min(600, d_n2 * (m_lnt[j] - d_ltc))))); );
+
+function design(slot) local(r j k i p gi ptr th sc hr hi)
+(
+  d_slope = slope_t;
+  d_rng = p_xover;
+  d_ltc = log(tan($pi * d_rng / srate));
+  d_n2 = 2 * xo_order(d_slope);
+  memset(m_h, 0, hl + 1);
+  r = 0;
+  loop(npoly,
+    ptr = m_des;
+    j = r;
+    loop(nc,
+      ptr[0] = mag(j <= nd / 2 ? j : nd - j);
+      ptr[1] = 0;
+      ptr += 2;
+      j += npoly;
+    );
+    fft_ipermute(m_des, nc);
+    ifft(m_des, nc);
+    k = 0;
+    r === 0 ? (
+      loop(hl + 1, m_h[k] += m_des[2 * (k & (nc - 1))]; k += 1; );
+    ) : (
+      loop(hl + 1,
+        th = 2 * $pi * r * k / nd;
+        i = 2 * (k & (nc - 1));
+        m_h[k] += m_des[i] * cos(th) - m_des[i + 1] * sin(th);
+        k += 1;
+      );
+    );
+    r += 1;
+  );
+  sc = 1 / (nd * 2 * blk);
+  hr = slot ? m_hr1 : m_hr0;
+  hi = slot ? m_hi1 : m_hi0;
+  p = 0;
+  loop(np,
+    memset(m_wrk, 0, 4 * blk);
+    i = 0;
+    gi = p * blk;
+    loop(blk,
+      gi <= 2 * hl ? ( m_wrk[2 * i] = m_h[abs(gi - hl)] * sc; );
+      i += 1;
+      gi += 1;
+    );
+    fft(m_wrk, 2 * blk);
+    ptr = m_wrk;
+    k = p;
+    loop(2 * blk, hr[k] = ptr[0]; hi[k] = ptr[1]; ptr += 2; k += np; );
+    p += 1;
+  );
+  m_hdr[1 + 3 * slot] = srate;
+  m_hdr[2 + 3 * slot] = d_rng;
+  m_hdr[3 + 3 * slot] = d_slope;
+);
+
+function slot_ok(s)
+(
+  m_hdr[1 + 3 * s] === srate && m_hdr[2 + 3 * s] === p_xover && m_hdr[3 + 3 * s] === slope_t;
+);
+
+// Spectrum of the last 2 blk input samples, then y = sum over partitions of H_p X_(now - p), for slot s
+function lin_mac(s, y) local(hr hi xr xi yp)
+(
+  yp = y;
+  hr = s ? m_hr1 : m_hr0;
+  hi = s ? m_hi1 : m_hi0;
+  xr = m_xr + fi;
+  xi = m_xi + fi;
+  loop(2 * blk,
+    yp[0] = mem_multiply_sum(hr, xr, np) - mem_multiply_sum(hi, xi, np);
+    yp[1] = mem_multiply_sum(hr, xi, np) + mem_multiply_sum(hi, xr, np);
+    hr += np; hi += np; xr += 2 * np; xi += 2 * np; yp += 2;
+  );
+  ifft(y, 2 * blk);
+);
+
+function lin_boundary() local(w xr xi)
+(
+  xf ? (
+    act = 1 - act;
+    m_hdr[8] = act;
+    xf = 0;
+    lp_wait = 1;
+  ) : (
+    lp_wait > 0 ? lp_wait -= 1;
+  );
+  !slot_ok(act) && lp_wait <= 0 ? (
+    slot_ok(1 - act) ? (
+      xf = 1;
+    ) : m_hdr[1 + 3 * act] !== srate ? (
+      design(act);
+    ) : (
+      design(1 - act);
+      xf = 1;
+    );
+  );
+  memcpy(m_wrk, m_inb, 4 * blk);
+  memcpy(m_inb, m_inb + 2 * blk, 2 * blk);
+  fft(m_wrk, 2 * blk);
+  fi = fi > 0 ? fi - 1 : np - 1;   // newest spectrum first, each stored at fi and fi + np
+  w = m_wrk;
+  xr = m_xr + fi;
+  xi = m_xi + fi;
+  loop(2 * blk,
+    xr[0] = xr[np] = w[0];
+    xi[0] = xi[np] = w[1];
+    w += 2; xr += 2 * np; xi += 2 * np;
+  );
+  lin_mac(act, m_ya);
+  xf ? lin_mac(1 - act, m_yb);
+);
+
+// --- minimum-phase crossover: instance at cb holds [0] slope, [1] sections per stage, [2] one-pole
+//     coefficient, from cb + 8 ten coefficients per 2nd-order section, from cb + 64 the states ---
+
+function xo_coef(cb, sp, f) local(g n i k a1 c)
+(
+  cb[0] = sp;
+  g = tan($pi * f / srate);
+  sp === 0 ? (
+    cb[2] = g / (1 + g);
+  ) : (
+    n = xo_order(sp);
+    cb[1] = n / 2;
+    c = cb + 8;
+    i = 0;
+    loop(n / 2,
+      k = 2 * sin($pi * (2 * i + 1) / (2 * n));
+      a1 = 1 / (1 + g * (g + k));
+      c[0] = a1 * g * g; c[1] = a1 * g; c[2] = a1 * (1 + g * k); c[3] = 2 * a1 - 1; c[4] = 2 * a1 * g;
+      c[5] = k; c[6] = a1; c[7] = a1 * g; c[8] = 2 * g; c[9] = 2 * k;
+      c += 10;
+      i += 1;
+    );
+  );
+);
+
+// sets xo_ll, xo_lr (low band) and xo_hl, xo_hr (the rest)
+function xo_run(cb, xl, xr) local(sp g s c o yl yr al ar)
+(
+  sp = cb[0];
+  s = cb + 64;
+  sp === 0 ? (
+    g = cb[2];
+    o = (xl - s[0]) * g; yl = o + s[0]; s[0] = yl + o; al = 2 * yl - xl;
+    o = (yl - s[1]) * g; yl = o + s[1]; s[1] = yl + o;
+    o = (xr - s[2]) * g; yr = o + s[2]; s[2] = yr + o; ar = 2 * yr - xr;
+    o = (yr - s[3]) * g; yr = o + s[3]; s[3] = yr + o;
+    xo_ll = yl; xo_lr = yr; xo_hl = al - yl; xo_hr = ar - yr;
+  ) : (
+    c = cb + 8;
+    // first stage, first section: low-pass and all-pass from the same state
+    o = s[0];
+    yl = c[0] * xl + c[1] * s[0] + c[2] * s[1]; s[0] = c[3] * s[0] + c[4] * (xl - s[1]); s[1] = 2 * yl - s[1];
+    al = xl - c[5] * (s[0] + o);
+    o = s[2];
+    yr = c[0] * xr + c[1] * s[2] + c[2] * s[3]; s[2] = c[3] * s[2] + c[4] * (xr - s[3]); s[3] = 2 * yr - s[3];
+    ar = xr - c[5] * (s[2] + o);
+    loop(cb[1] - 1,
+      c += 10; s += 4;
+      o = c[0] * yl + c[1] * s[0] + c[2] * s[1]; s[0] = c[3] * s[0] + c[4] * (yl - s[1]); s[1] = 2 * o - s[1]; yl = o;
+      o = c[0] * yr + c[1] * s[2] + c[2] * s[3]; s[2] = c[3] * s[2] + c[4] * (yr - s[3]); s[3] = 2 * o - s[3]; yr = o;
+    );
+    c = cb + 8;
+    loop(cb[1],
+      s += 4;
+      o = c[0] * yl + c[1] * s[0] + c[2] * s[1]; s[0] = c[3] * s[0] + c[4] * (yl - s[1]); s[1] = 2 * o - s[1]; yl = o;
+      o = c[0] * yr + c[1] * s[2] + c[2] * s[3]; s[2] = c[3] * s[2] + c[4] * (yr - s[3]); s[3] = 2 * o - s[3]; yr = o;
+      c += 10;
+    );
+    c = cb + 8;
+    loop(cb[1] - 1,
+      c += 10; s += 4;
+      o = c[6] * s[0] + c[7] * (al - s[1]); s[1] += c[8] * o; s[0] = 2 * o - s[0]; al -= c[9] * o;
+      o = c[6] * s[2] + c[7] * (ar - s[3]); s[3] += c[8] * o; s[2] = 2 * o - s[2]; ar -= c[9] * o;
+    );
+    xo_ll = yl; xo_lr = yr; xo_hl = al - yl; xo_hr = ar - yr;
+  );
+);
+
+function xo_start()
+(
+  memset(xo_b + 64, 0, 64);
+  xo_coef(xo_b, slope_t, f_rng.v);
+  xo_w = 0;
+  xo_xf = 1;
+);
+
+// --- generators ---
+
+function lp_set(f, k) instance(c0 c1 c2 d1 d2) local(g a1)
+(
+  g = tan($pi * f / srate);
+  a1 = 1 / (1 + g * (g + k));
+  c0 = a1 * g * g; c1 = a1 * g; c2 = a1 * (1 + g * k); d1 = 2 * a1 - 1; d2 = 2 * a1 * g;
+);
+function lp(x) instance(c0 c1 c2 d1 d2 s1 s2) local(y)
+(
+  y = c0 * x + c1 * s1 + c2 * s2; s1 = d1 * s1 + d2 * (x - s2); s2 = 2 * y - s2;
+  y;
+);
+function hp_set(f, k) instance(a1 b1 g2 gg2) local(g)
+(
+  g = tan($pi * f / srate);
+  a1 = 1 / (1 + g * (g + k)); b1 = a1 * (g + k); g2 = 2 * g; gg2 = 2 * g * g;
+);
+function hp(x) instance(a1 b1 g2 gg2 s1 s2) local(y)
+(
+  y = a1 * (x - s2) - b1 * s1; s2 += g2 * s1 + gg2 * y; s1 += g2 * y;
+  y;
+);
+function fclear() instance(s1 s2) ( s1 = s2 = 0; );
+
+// toggles at each rising zero crossing; back to -1 after ff_hold samples below ff_thr
+function ff(v) instance(st prev cnt)
+(
+  prev <= 0 && v > 0 ? ( st = -st; );
+  abs(v) < ff_thr ? ( (cnt += 1) >= ff_hold ? st = -1; ) : ( cnt = 0; );
+  prev = v;
+  st;
+);
+function ffclear() instance(st prev cnt) ( st = -1; prev = cnt = 0; );
+
+// s < 0 blends from the sine soft clip toward clean, s > 0 adds odd and (DC-blocked) even harmonics
+function shape(u, s) instance(e1 y1) local(c a0 e)
+(
+  c = max(-1, min(1, u));
+  a0 = sin(c * $pi * 0.5);
+  s <= 0 ? (
+    e1 = y1 = 0;
+    a0 - s * (u - a0);
+  ) : (
+    e = cos($pi * c) - 1;
+    y1 = e - e1 + dc_r * y1;
+    e1 = e;
+    a0 + s * (0.3 * y1 - sin(1.5 * $pi * c));
+  );
+);
+function shclear() instance(e1 y1) ( e1 = y1 = 0; );
+
+function clear_bass() ( bl2.fclear(); bsh.shclear(); );
+function clear_sub() ( ff1.ffclear(); sl4a.fclear(); sl4b.fclear(); sl2.fclear(); ssh.shclear(); );
+
+// --- parameters ---
+
+// three smoothing groups, each run only while one of its values moves: mix gains, generators, frequencies
+function setm(x) instance(t) ( t !== x ? ( t = x; sm_m = sm_len; ); );
+function setg(x) instance(t) ( t !== x ? ( t = x; sm_g = sm_len; ); );
+function setf(x) instance(t) ( t !== x ? ( t = x; sm_f = sm_len; ); );
+function smv() instance(v v1 v2 t) ( v1 += (t - v1) * sm_c; v2 += (v1 - v2) * sm_c; v += (v2 - v) * sm_c; );
+function snapv() instance(v v1 v2 t) ( v = v1 = v2 = t; );
+
+function set_targets() local(l)
+(
+  g_in.setm(10 ^ (p_gin / 20));
+  g_out.setm(10 ^ (p_gout / 20));
+  g_dry.setm(db_gain(p_dry));
+  g_db.setm(db_gain(p_drylo));
+  g_gen.setm(db_gain(p_gen));
+  w_solo.setm(p_solo >= 0.5);
+  w_hp.setm(p_lcut >= 0.5);
+  l = p_famt / 100;  b_pre.setg(10 ^ l); b_post.setg((p_fund >= 0.5) * sqrt(l));     f_dist.setg(p_fdist / 100);
+  l = p_oamt / 100;  s_pre.setg(10 ^ l); s_post.setg((p_oct >= 0.5) * 2 * sqrt(l));  o_dist.setg(p_odist / 100);
+  f_rng.setf(p_xover);
+  f_hp.setf(p_lcutf);
+  f_b.setf(p_xover * 2 ^ (p_fbri / 100));
+  f_s.setf(p_xover * 2 ^ (p_obri / 100));
+  slope_t = floor(p_slope + 0.5);
+  lin_t = p_lin >= 0.5;
+);
+
+function smooth_mix() ( g_in.smv(); g_out.smv(); g_dry.smv(); g_db.smv(); g_gen.smv(); w_solo.smv(); w_hp.smv(); );
+function snap_mix()
+(
+  g_in.snapv(); g_out.snapv(); g_dry.snapv(); g_db.snapv(); g_gen.snapv(); w_solo.snapv(); w_hp.snapv();
+  w_hp.v === 0 ? whf.fclear();
+);
+function smooth_gen() ( b_pre.smv(); b_post.smv(); f_dist.smv(); s_pre.smv(); s_post.smv(); o_dist.smv(); );
+function snap_gen()
+(
+  b_pre.snapv(); b_post.snapv(); f_dist.snapv(); s_pre.snapv(); s_post.snapv(); o_dist.snapv();
+  b_post.v === 0 ? clear_bass();
+  s_post.v === 0 ? clear_sub();
+);
+function smooth_freqs() ( f_rng.smv(); f_hp.smv(); f_b.smv(); f_s.smv(); );
+function snap_freqs() ( f_rng.snapv(); f_hp.snapv(); f_b.snapv(); f_s.snapv(); );
+
+function set_freqs()
+(
+  bl2.lp_set(f_b.v, sq2);
+  sl4a.lp_set(f_s.v, k41); sl4b.lp_set(f_s.v, k42); sl2.lp_set(f_s.v, sq2);
+  whf.hp_set(f_hp.v, sq2);
+  !cur_lin ? (
+    xo_coef(xo_a, xo_a[0], f_rng.v);
+    xo_xf ? xo_coef(xo_b, xo_b[0], f_rng.v);
+  );
+);
+
+// everything that carries audio, as on a fresh start; filter designs stay
+function clear_stream()
+(
+  memset(m_wrk, 0, 16 * blk);
+  memset(m_xr, 0, m_end - m_xr);
+  pos = wpos = fi = xf = lp_wait = xo_xf = qn = 0;
+  act = m_hdr[8];
+  xo_coef(xo_a, slope_t, f_rng.v);
+  clear_bass(); clear_sub(); whf.fclear();
+);
+
+geometry();
+m_hdr[0] !== srate ? build_lnt();
+set_targets();
+snap_mix();
+snap_gen();
+snap_freqs();
+sm_m = sm_g = sm_f = 0;
+cur_lin = lin_t;
+clear_stream();
+set_freqs();
+pdc_bot_ch = 0;
+pdc_top_ch = 2;
+pdc_delay = cur_lin ? lat : 0;
+
+@serialize
+// Present so REAPER keeps memory (the filter designs) across @init on play start
+file_var(0, ser_version);
+
+@slider
+set_targets();
+lin_t !== cur_lin ? (
+  cur_lin = lin_t;
+  pdc_delay = cur_lin ? lat : 0;
+  clear_stream();
+  set_freqs();
+);
+
+@block
+!cur_lin && !xo_xf && xo_a[0] !== slope_t ? xo_start();
+
+@sample
+xl = spl0;
+xr = spl1;
+abs(xl) < q_thr && abs(xr) < q_thr ? (
+  qn += 1;
+) : (
+  qn > idle_n ? clear_stream();
+  qn = 0;
+);
+qn > idle_n ? (
+  spl0 = spl1 = 0;
+) : (
+  sm_m > 0 ? ( (sm_m -= 1) > 0 ? smooth_mix() : snap_mix(); );
+  sm_g > 0 ? ( (sm_g -= 1) > 0 ? smooth_gen() : snap_gen(); );
+  sm_f > 0 ? ( (sm_f -= 1) > 0 ? smooth_freqs() : snap_freqs(); set_freqs(); );
+  xl *= g_in.v;
+  xr *= g_in.v;
+
+  cur_lin ? (
+    o = m_ya + 2 * (blk + pos);
+    xf ? (
+      a = 0.5 - 0.5 * cos($pi * (pos + 1) * inv_blk);
+      ob = m_yb + 2 * (blk + pos);
+      lo_l = o[0] + (ob[0] - o[0]) * a;
+      lo_r = o[1] + (ob[1] - o[1]) * a;
+    ) : (
+      lo_l = o[0];
+      lo_r = o[1];
+    );
+    o = m_dly + 2 * wpos;
+    hi_l = o[0] - lo_l;
+    hi_r = o[1] - lo_r;
+    o[0] = xl;
+    o[1] = xr;
+    (wpos += 1) >= lat ? wpos = 0;
+    o = m_inb + 2 * (blk + pos);
+    o[0] = xl;
+    o[1] = xr;
+    (pos += 1) >= blk ? ( pos = 0; lin_boundary(); );
+  ) : (
+    xo_run(xo_a, xl, xr);
+    lo_l = xo_ll; lo_r = xo_lr; hi_l = xo_hl; hi_r = xo_hr;
+    xo_xf ? (
+      xo_run(xo_b, xl, xr);
+      (xo_w += xo_step) >= 1 ? (
+        lo_l = xo_ll; lo_r = xo_lr; hi_l = xo_hl; hi_r = xo_hr;
+        o = xo_a; xo_a = xo_b; xo_b = o;
+        xo_xf = 0;
+      ) : (
+        a = 0.5 - 0.5 * cos($pi * xo_w);
+        lo_l += (xo_ll - lo_l) * a; lo_r += (xo_lr - lo_r) * a;
+        hi_l += (xo_hl - hi_l) * a; hi_r += (xo_hr - hi_r) * a;
+      );
+    );
+  );
+
+  m = 0.5 * (lo_l + lo_r);
+  gsum = 0;
+  b_post.v !== 0 ? ( gsum = b_post.v * bl2.lp(bsh.shape(b_pre.v * m, f_dist.v)); );
+  s_post.v !== 0 ? (
+    gsum += s_post.v * sl2.lp(ssh.shape(s_pre.v * sl4b.lp(sl4a.lp(m * ff1.ff(m))), o_dist.v));
+  );
+  w_hp.v === 1 ? (
+    gsum = whf.hp(gsum);
+  ) : w_hp.v > 0 ? (
+    gsum += (whf.hp(gsum) - gsum) * w_hp.v;
+  );
+  gsum *= g_gen.v;
+
+  d_l = g_dry.v * (hi_l + g_db.v * lo_l);
+  d_r = g_dry.v * (hi_r + g_db.v * lo_r);
+  w_solo.v === 1 ? (
+    d_l = g_db.v * lo_l;
+    d_r = g_db.v * lo_r;
+  ) : w_solo.v > 0 ? (
+    d_l += (g_db.v * lo_l - d_l) * w_solo.v;
+    d_r += (g_db.v * lo_r - d_r) * w_solo.v;
+  );
+  spl0 = (d_l + gsum) * g_out.v;
+  spl1 = (d_r + gsum) * g_out.v;
+);
