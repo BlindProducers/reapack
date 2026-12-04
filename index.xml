@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="a65f1f62fd649271686c69af68cea32e01c824e4">
+<index version="1" name="Blind Producers" commit="4ddcc2874d35c96867c978c6ac429dea8a43627d">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -186,6 +186,25 @@
     </reapack>
   </category>
   <category name="Pitch">
+    <reapack name="BP Band Shift.jsfx" type="effect" desc="BP Band Shift">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A frequency shifter that moves every frequency in a band up or down by the same number of hertz.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Shifts the mid band, the mid and high bands, or the whole signal. Linkwitz-Riley crossovers at 12, 24 or 48 dB/oct split the bands, and the unshifted bands pass through unchanged.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab MIDI notes can set the shift to the note's frequency times a ratio. With the notes the sound plays, ratios such as 1, 2, 0.5 or -1 keep its harmonics in tune.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Low and high cuts from 12 to 96 dB/oct before and after the shifter, a dry/wet mix, and an opposite shift on the right channel for stereo width.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The shifter runs at twice the sample rate, so large upward shifts don't fold back from the top of the spectrum. The mirror-image sideband stays 130 dB down at 44.1 and 48 kHz.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-04T19:11:37Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/4ddcc2874d35c96867c978c6ac429dea8a43627d/Pitch/BP%20Band%20Shift.jsfx</source>
+      </version>
+    </reapack>
     <reapack name="BP Live Tune.jsfx" type="effect" desc="BP Live Tune">
       <metadata>
         <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
