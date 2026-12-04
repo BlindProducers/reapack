@@ -1,0 +1,493 @@
+desc:BP Band Shift
+author: Blind Producers
+version: 1.0
+tags: frequency shifter multiband crossover MIDI
+changelog:
+  Initial release
+about:
+  A frequency shifter that moves every frequency in a band up or down by the same number of hertz.
+  - Shifts the mid band, the mid and high bands, or the whole signal. Linkwitz-Riley crossovers at 12, 24 or 48 dB/oct split the bands, and the unshifted bands pass through unchanged.
+  - MIDI notes can set the shift to the note's frequency times a ratio. With the notes the sound plays, ratios such as 1, 2, 0.5 or -1 keep its harmonics in tune.
+  - Low and high cuts from 12 to 96 dB/oct before and after the shifter, a dry/wet mix, and an opposite shift on the right channel for stereo width.
+  - The shifter runs at twice the sample rate, so large upward shifts don't fold back from the top of the spectrum. The mirror-image sideband stays 130 dB down at 44.1 and 48 kHz.
+
+slider1:s_shift=0<-10000,10000,0.01>Shift (Hz)
+slider2:s_mix=100<0,100,0.1>Mix (%)
+slider3:s_mode=0<0,2,1{Mid band,Mid and high bands,Single band}>Mode
+slider4:s_xlo=200<20,2000,1:log>Low crossover (Hz)
+slider5:s_xhi=2500<200,20000,1:log>High crossover (Hz)
+slider6:s_xslope=1<0,2,1{12 dB/oct,24 dB/oct,48 dB/oct}>Crossover slope
+slider7:s_right=0<0,1,1{Same shift,Opposite shift}>Right channel
+slider8:s_midi=0<0,2,1{Ignore,While held,Hold last}>MIDI notes
+slider9:s_ratio=1<-8,8,0.01>Note ratio
+slider10:s_glide=0<0,2000,1>Glide (ms)
+slider11:s_bend=2<0,24,1>Pitch bend range (semitones)
+slider12:s_ilcs=0<0,5,1{Off,12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct}>Input low cut
+slider13:s_ilcf=100<20,20000,1:log>Input low cut (Hz)
+slider14:s_ihcs=0<0,5,1{Off,12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct}>Input high cut
+slider15:s_ihcf=8000<20,20000,1:log>Input high cut (Hz)
+slider16:s_olcs=0<0,5,1{Off,12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct}>Output low cut
+slider17:s_olcf=100<20,20000,1:log>Output low cut (Hz)
+slider18:s_ohcs=0<0,5,1{Off,12 dB/oct,24 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct}>Output high cut
+slider19:s_ohcf=8000<20,20000,1:log>Output high cut (Hz)
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow, per channel:
+//   input -> band split -> shifted band b and the rest r
+//   b -> 7 Hz DC cut -> input cuts -> shifter (2x) -> 7 Hz DC cut -> output cuts = w
+//   output = r + dry * b + wet * w, with dry and wet from Mix (equal power)
+// Mid band: r = low + high, with the low band through the high crossover's all-pass so the three
+// bands add up to an all-pass of the input. Mid and high bands: r = low. Single band: r = 0.
+// Changes of mode, crossover slope, a cut's slope or Right channel fade the output out and in over
+// 10 ms each (smoothstep).
+// With no @serialize, REAPER zeroes memory and variables before each @init.
+
+ext_tail_size = -1;
+
+HILB = 0;     // 24 Hilbert pair coefficients
+HBOS = 32;    // 10 coefficients of the 2x half-band filters
+MQ = 64;      // MIDI events of this block: (offset, status, data 1, data 2), up to 256
+HELD = 1100;  // held MIDI notes, oldest first
+
+SQ2 = sqrt(2);                   // damping of a 2nd-order Butterworth section
+KA = 2 * cos($pi / 8);           // dampings of the 4th-order Butterworth sections
+KB = 2 * cos(3 * $pi / 8);
+SMC = 1 - exp(-1 / (0.01 * srate)); // 10 ms smoothing of controls
+FSTEP = 1 / (0.01 * srate);         // 10 ms fades on structure changes
+HZMAX = 0.5 * srate;                // largest shift the 2x shifter can make without wrapping
+
+// ---- filter design ----
+
+function agm(a, b) local(t) ( loop(40, t = 0.5 * (a + b); b = sqrt(a * b); a = t; ); a; );
+
+// n all-pass coefficients of a polyphase half-band low-pass (elliptic design) whose transition band,
+// relative to the sampling rate, runs from 1/4 - tb/2 to 1/4 + tb/2. Coefficients 0, 2, 4 ... form
+// one branch and 1, 3, 5 ... the other. The nome comes from complete elliptic integrals (AGM), since
+// the usual series loses accuracy for narrow transitions.
+function hb_design(buf, n, tb) local(k, q, order, c, i, sg, num, den, ww, x) (
+  k = tan((1 - 2 * tb) * $pi / 4); k *= k;
+  q = exp(-$pi * agm(1, sqrt(1 - k * k)) / agm(1, k));
+  order = 2 * n + 1;
+  c = 1;
+  loop(n,
+    num = 0; i = 0; sg = 1;
+    loop(32, num += sg * q ^ (i * (i + 1)) * sin((2 * i + 1) * c * $pi / order); sg = -sg; i += 1; );
+    den = 0.5; i = 1; sg = -1;
+    loop(32, den += sg * q ^ (i * i) * cos(2 * i * c * $pi / order); sg = -sg; i += 1; );
+    ww = num * q ^ 0.25 / den; ww *= ww;
+    x = sqrt((1 - ww * k) * (1 - ww / k)) / (1 + ww);
+    buf[c - 1] = (1 - x) / (1 + x);
+    c += 1;
+  );
+);
+
+// Damping of section i (from 1) of a Butterworth filter made of m 2nd-order sections
+function bw_k(i, m) ( 2 * cos((2 * i - 1) * $pi / (4 * m)); );
+
+// ---- filter sections ----
+// Sections work in place on the stereo pair (u0, u1); a split leaves its low-pass in (u0, u1) and
+// its high-pass in (v0, v1). g = tan(pi f / srate).
+
+function st_reset() instance(p1, p2, q1, q2) ( p1 = p2 = q1 = q2 = 0; );
+
+// 1st-order (trapezoidal one-pole)
+function op_set(g) instance(gg) ( gg = g / (1 + g); );
+function op_split() instance(gg, p1, q1) local(t, l) (
+  t = (u0 - p1) * gg; l = t + p1; p1 = l + t; v0 = u0 - l; u0 = l;
+  t = (u1 - q1) * gg; l = t + q1; q1 = l + t; v1 = u1 - l; u1 = l;
+);
+function op_lp() instance(gg, p1, q1) local(t) (
+  t = (u0 - p1) * gg; u0 = t + p1; p1 = u0 + t;
+  t = (u1 - q1) * gg; u1 = t + q1; q1 = u1 + t;
+);
+function op_hp() instance(gg, p1, q1) local(t, l) (
+  t = (u0 - p1) * gg; l = t + p1; p1 = l + t; u0 -= l;
+  t = (u1 - q1) * gg; l = t + q1; q1 = l + t; u1 -= l;
+);
+function op_ap() instance(gg, p1, q1) local(t, l) (
+  t = (u0 - p1) * gg; l = t + p1; p1 = l + t; u0 = 2 * l - u0;
+  t = (u1 - q1) * gg; l = t + q1; q1 = l + t; u1 = 2 * l - u1;
+);
+
+// 2nd-order state-variable section with damping k (trapezoidal)
+function svf_set(g, k) instance(a1, a2, a3, kk) ( kk = k; a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2; );
+function svf_split() instance(a1, a2, a3, kk, p1, p2, q1, q2) local(t, b, l) (
+  t = u0 - p2; b = a1 * p1 + a2 * t; l = p2 + a2 * p1 + a3 * t; p1 = 2 * b - p1; p2 = 2 * l - p2; v0 = u0 - kk * b - l; u0 = l;
+  t = u1 - q2; b = a1 * q1 + a2 * t; l = q2 + a2 * q1 + a3 * t; q1 = 2 * b - q1; q2 = 2 * l - q2; v1 = u1 - kk * b - l; u1 = l;
+);
+function svf_ap() instance(a1, a2, a3, kk, p1, p2, q1, q2) local(t, b, l) (
+  t = u0 - p2; b = a1 * p1 + a2 * t; l = p2 + a2 * p1 + a3 * t; p1 = 2 * b - p1; p2 = 2 * l - p2; u0 -= 2 * kk * b;
+  t = u1 - q2; b = a1 * q1 + a2 * t; l = q2 + a2 * q1 + a3 * t; q1 = 2 * b - q1; q2 = 2 * l - q2; u1 -= 2 * kk * b;
+);
+// low-pass and high-pass only, in fewer operations
+function lp_set(g, k) instance(c0, c1, c2, d1, d2) local(a) (
+  a = 1 / (1 + g * (g + k)); c0 = a * g * g; c1 = a * g; c2 = a * (1 + g * k); d1 = 2 * a - 1; d2 = 2 * a * g;
+);
+function lp_run() instance(c0, c1, c2, d1, d2, p1, p2, q1, q2) local(y) (
+  y = c0 * u0 + c1 * p1 + c2 * p2; p1 = d1 * p1 + d2 * (u0 - p2); p2 = 2 * y - p2; u0 = y;
+  y = c0 * u1 + c1 * q1 + c2 * q2; q1 = d1 * q1 + d2 * (u1 - q2); q2 = 2 * y - q2; u1 = y;
+);
+function hp_set(g, k) instance(a1, b1, g2, gg2) ( a1 = 1 / (1 + g * (g + k)); b1 = a1 * (g + k); g2 = 2 * g; gg2 = 2 * g * g; );
+function hp_run() instance(a1, b1, g2, gg2, p1, p2, q1, q2) local(y) (
+  y = a1 * (u0 - p2) - b1 * p1; p2 += g2 * p1 + gg2 * y; p1 += g2 * y; u0 = y;
+  y = a1 * (u1 - q2) - b1 * q1; q2 += g2 * q1 + gg2 * y; q1 += g2 * y; u1 = y;
+);
+
+// one-pole smoothing of a filter's g toward its target gt; snaps when within 1 ppm
+function glide_g() instance(g, gt) ( g += (gt - g) * SMC; abs(gt - g) <= gt * 0.000001 ? g = gt; );
+
+// ---- crossovers (Linkwitz-Riley, slope xs: 0 = 12, 1 = 24, 2 = 48 dB/oct) ----
+// xo_split: (u0, u1) -> low in (xlo0, xlo1), high in (xhi0, xhi1); low + high is an all-pass of the
+// input (at 12 dB/oct the high band is inverted for that). xo_ap applies the same all-pass.
+
+// ap: also set the all-pass (only the high crossover needs it)
+function xo_set(ap) instance(g) (
+  xs === 0 ? (
+    this.s1.op_set(g); this.l2.op_set(g); this.h2.op_set(g); ap ? this.a1.op_set(g);
+  ) : xs === 1 ? (
+    this.s1.svf_set(g, SQ2); this.l2.lp_set(g, SQ2); this.h2.hp_set(g, SQ2); ap ? this.a1.svf_set(g, SQ2);
+  ) : (
+    this.s1.svf_set(g, KA); this.l2.lp_set(g, KB); this.l3.lp_set(g, KA); this.l4.lp_set(g, KB);
+    this.h2.hp_set(g, KB); this.h3.hp_set(g, KA); this.h4.hp_set(g, KB);
+    ap ? ( this.a1.svf_set(g, KA); this.a2.svf_set(g, KB); );
+  );
+);
+function xo_split() instance(g) (
+  xs === 0 ? (
+    this.s1.op_split(); this.l2.op_lp(); xlo0 = u0; xlo1 = u1;
+    u0 = v0; u1 = v1; this.h2.op_hp(); xhi0 = -u0; xhi1 = -u1;
+  ) : xs === 1 ? (
+    this.s1.svf_split(); this.l2.lp_run(); xlo0 = u0; xlo1 = u1;
+    u0 = v0; u1 = v1; this.h2.hp_run(); xhi0 = u0; xhi1 = u1;
+  ) : (
+    this.s1.svf_split(); this.l2.lp_run(); this.l3.lp_run(); this.l4.lp_run(); xlo0 = u0; xlo1 = u1;
+    u0 = v0; u1 = v1; this.h2.hp_run(); this.h3.hp_run(); this.h4.hp_run(); xhi0 = u0; xhi1 = u1;
+  );
+);
+function xo_ap() instance(g) (
+  xs === 0 ? this.a1.op_ap() : xs === 1 ? this.a1.svf_ap() : ( this.a1.svf_ap(); this.a2.svf_ap(); );
+);
+function xo_reset() instance(g) (
+  this.s1.st_reset(); this.l2.st_reset(); this.l3.st_reset(); this.l4.st_reset();
+  this.h2.st_reset(); this.h3.st_reset(); this.h4.st_reset(); this.a1.st_reset(); this.a2.st_reset();
+);
+
+// ---- low and high cuts: m Butterworth sections (0 = off), low-pass when is_lp ----
+
+function cut_m(sl) ( sl < 0.5 ? 0 : sl < 1.5 ? 1 : sl < 2.5 ? 2 : sl < 3.5 ? 4 : sl < 4.5 ? 6 : 8; );
+function cut_set() instance(g, m, is_lp) (
+  is_lp ? (
+    this.s1.lp_set(g, bw_k(1, m));
+    m > 1 ? this.s2.lp_set(g, bw_k(2, m));
+    m > 2 ? ( this.s3.lp_set(g, bw_k(3, m)); this.s4.lp_set(g, bw_k(4, m)); );
+    m > 4 ? ( this.s5.lp_set(g, bw_k(5, m)); this.s6.lp_set(g, bw_k(6, m)); );
+    m > 6 ? ( this.s7.lp_set(g, bw_k(7, m)); this.s8.lp_set(g, bw_k(8, m)); );
+  ) : (
+    this.s1.hp_set(g, bw_k(1, m));
+    m > 1 ? this.s2.hp_set(g, bw_k(2, m));
+    m > 2 ? ( this.s3.hp_set(g, bw_k(3, m)); this.s4.hp_set(g, bw_k(4, m)); );
+    m > 4 ? ( this.s5.hp_set(g, bw_k(5, m)); this.s6.hp_set(g, bw_k(6, m)); );
+    m > 6 ? ( this.s7.hp_set(g, bw_k(7, m)); this.s8.hp_set(g, bw_k(8, m)); );
+  );
+);
+function cut_run() instance(m, is_lp) (
+  is_lp ? (
+    this.s1.lp_run();
+    m > 1 ? this.s2.lp_run();
+    m > 2 ? ( this.s3.lp_run(); this.s4.lp_run(); );
+    m > 4 ? ( this.s5.lp_run(); this.s6.lp_run(); );
+    m > 6 ? ( this.s7.lp_run(); this.s8.lp_run(); );
+  ) : (
+    this.s1.hp_run();
+    m > 1 ? this.s2.hp_run();
+    m > 2 ? ( this.s3.hp_run(); this.s4.hp_run(); );
+    m > 4 ? ( this.s5.hp_run(); this.s6.hp_run(); );
+    m > 6 ? ( this.s7.hp_run(); this.s8.hp_run(); );
+  );
+);
+function cut_reset() instance(m) (
+  this.s1.st_reset(); this.s2.st_reset(); this.s3.st_reset(); this.s4.st_reset();
+  this.s5.st_reset(); this.s6.st_reset(); this.s7.st_reset(); this.s8.st_reset();
+);
+
+// ---- shifter core: generated by analysis/gen_core.py, do not edit by hand ----
+// Coefficients from the designs in HILB (Hilbert pair) and HBOS (2x half-band)
+function shift_coefs() (
+  zhi0 = HILB[0]; zhq0 = HILB[1];
+  zhi1 = HILB[2]; zhq1 = HILB[3];
+  zhi2 = HILB[4]; zhq2 = HILB[5];
+  zhi3 = HILB[6]; zhq3 = HILB[7];
+  zhi4 = HILB[8]; zhq4 = HILB[9];
+  zhi5 = HILB[10]; zhq5 = HILB[11];
+  zhi6 = HILB[12]; zhq6 = HILB[13];
+  zhi7 = HILB[14]; zhq7 = HILB[15];
+  zhi8 = HILB[16]; zhq8 = HILB[17];
+  zhi9 = HILB[18]; zhq9 = HILB[19];
+  zhi10 = HILB[20]; zhq10 = HILB[21];
+  zhi11 = HILB[22]; zhq11 = HILB[23];
+  zoa0 = HBOS[0]; zob0 = HBOS[1];
+  zoa1 = HBOS[2]; zob1 = HBOS[3];
+  zoa2 = HBOS[4]; zob2 = HBOS[5];
+  zoa3 = HBOS[6]; zob3 = HBOS[7];
+  zoa4 = HBOS[8]; zob4 = HBOS[9];
+);
+
+function shift_reset() (
+  zsil0a = zsil0b = zsil1a = zsil1b = zsil2a = zsil2b = zsil3a = zsil3b = 0;
+  zsil4a = zsil4b = zsil5a = zsil5b = zsil6a = zsil6b = zsil7a = zsil7b = 0;
+  zsil8a = zsil8b = zsil9a = zsil9b = zsil10a = zsil10b = zsil11a = zsil11b = 0;
+  zsir0a = zsir0b = zsir1a = zsir1b = zsir2a = zsir2b = zsir3a = zsir3b = 0;
+  zsir4a = zsir4b = zsir5a = zsir5b = zsir6a = zsir6b = zsir7a = zsir7b = 0;
+  zsir8a = zsir8b = zsir9a = zsir9b = zsir10a = zsir10b = zsir11a = zsir11b = 0;
+  zsql0a = zsql0b = zsql1a = zsql1b = zsql2a = zsql2b = zsql3a = zsql3b = 0;
+  zsql4a = zsql4b = zsql5a = zsql5b = zsql6a = zsql6b = zsql7a = zsql7b = 0;
+  zsql8a = zsql8b = zsql9a = zsql9b = zsql10a = zsql10b = zsql11a = zsql11b = 0;
+  zsqr0a = zsqr0b = zsqr1a = zsqr1b = zsqr2a = zsqr2b = zsqr3a = zsqr3b = 0;
+  zsqr4a = zsqr4b = zsqr5a = zsqr5b = zsqr6a = zsqr6b = zsqr7a = zsqr7b = 0;
+  zsqr8a = zsqr8b = zsqr9a = zsqr9b = zsqr10a = zsqr10b = zsqr11a = zsqr11b = 0;
+  zuila0s = zuila1s = zuila2s = zuila3s = zuila4s = zuilb0s = zuilb1s = zuilb2s = 0;
+  zuilb3s = zuilb4s = zuira0s = zuira1s = zuira2s = zuira3s = zuira4s = zuirb0s = 0;
+  zuirb1s = zuirb2s = zuirb3s = zuirb4s = zuqla0s = zuqla1s = zuqla2s = zuqla3s = 0;
+  zuqla4s = zuqlb0s = zuqlb1s = zuqlb2s = zuqlb3s = zuqlb4s = zuqra0s = zuqra1s = 0;
+  zuqra2s = zuqra3s = zuqra4s = zuqrb0s = zuqrb1s = zuqrb2s = zuqrb3s = zuqrb4s = 0;
+  zdla0s = zdla1s = zdla2s = zdla3s = zdla4s = zdlb0s = zdlb1s = zdlb2s = 0;
+  zdlb3s = zdlb4s = zdra0s = zdra1s = zdra2s = zdra3s = zdra4s = zdrb0s = 0;
+  zdrb1s = zdrb2s = zdrb3s = zdrb4s = zqdl = zqdr = zosl = zosr = 0;
+  zocl = zocr = 1;
+);
+
+// Shifts (wl, wr) by the oscillator steps zrc, zrs (left) and zrc, zrsr (right); result in (wl, wr)
+function shift_core() local(t) (
+  // Hilbert pair at the base rate: I from branch i, Q from branch q one sample later
+  ztil0 = zhi0 * wl + zsil0a; zsil0a = zsil0b; zsil0b = zhi0 * ztil0 - wl;  ztir0 = zhi0 * wr + zsir0a; zsir0a = zsir0b; zsir0b = zhi0 * ztir0 - wr;
+  ztil1 = zhi1 * ztil0 + zsil1a; zsil1a = zsil1b; zsil1b = zhi1 * ztil1 - ztil0;  ztir1 = zhi1 * ztir0 + zsir1a; zsir1a = zsir1b; zsir1b = zhi1 * ztir1 - ztir0;
+  ztil2 = zhi2 * ztil1 + zsil2a; zsil2a = zsil2b; zsil2b = zhi2 * ztil2 - ztil1;  ztir2 = zhi2 * ztir1 + zsir2a; zsir2a = zsir2b; zsir2b = zhi2 * ztir2 - ztir1;
+  ztil3 = zhi3 * ztil2 + zsil3a; zsil3a = zsil3b; zsil3b = zhi3 * ztil3 - ztil2;  ztir3 = zhi3 * ztir2 + zsir3a; zsir3a = zsir3b; zsir3b = zhi3 * ztir3 - ztir2;
+  ztil4 = zhi4 * ztil3 + zsil4a; zsil4a = zsil4b; zsil4b = zhi4 * ztil4 - ztil3;  ztir4 = zhi4 * ztir3 + zsir4a; zsir4a = zsir4b; zsir4b = zhi4 * ztir4 - ztir3;
+  ztil5 = zhi5 * ztil4 + zsil5a; zsil5a = zsil5b; zsil5b = zhi5 * ztil5 - ztil4;  ztir5 = zhi5 * ztir4 + zsir5a; zsir5a = zsir5b; zsir5b = zhi5 * ztir5 - ztir4;
+  ztil6 = zhi6 * ztil5 + zsil6a; zsil6a = zsil6b; zsil6b = zhi6 * ztil6 - ztil5;  ztir6 = zhi6 * ztir5 + zsir6a; zsir6a = zsir6b; zsir6b = zhi6 * ztir6 - ztir5;
+  ztil7 = zhi7 * ztil6 + zsil7a; zsil7a = zsil7b; zsil7b = zhi7 * ztil7 - ztil6;  ztir7 = zhi7 * ztir6 + zsir7a; zsir7a = zsir7b; zsir7b = zhi7 * ztir7 - ztir6;
+  ztil8 = zhi8 * ztil7 + zsil8a; zsil8a = zsil8b; zsil8b = zhi8 * ztil8 - ztil7;  ztir8 = zhi8 * ztir7 + zsir8a; zsir8a = zsir8b; zsir8b = zhi8 * ztir8 - ztir7;
+  ztil9 = zhi9 * ztil8 + zsil9a; zsil9a = zsil9b; zsil9b = zhi9 * ztil9 - ztil8;  ztir9 = zhi9 * ztir8 + zsir9a; zsir9a = zsir9b; zsir9b = zhi9 * ztir9 - ztir8;
+  ztil10 = zhi10 * ztil9 + zsil10a; zsil10a = zsil10b; zsil10b = zhi10 * ztil10 - ztil9;  ztir10 = zhi10 * ztir9 + zsir10a; zsir10a = zsir10b; zsir10b = zhi10 * ztir10 - ztir9;
+  ztil11 = zhi11 * ztil10 + zsil11a; zsil11a = zsil11b; zsil11b = zhi11 * ztil11 - ztil10;  ztir11 = zhi11 * ztir10 + zsir11a; zsir11a = zsir11b; zsir11b = zhi11 * ztir11 - ztir10;
+  ztql0 = zhq0 * wl + zsql0a; zsql0a = zsql0b; zsql0b = zhq0 * ztql0 - wl;  ztqr0 = zhq0 * wr + zsqr0a; zsqr0a = zsqr0b; zsqr0b = zhq0 * ztqr0 - wr;
+  ztql1 = zhq1 * ztql0 + zsql1a; zsql1a = zsql1b; zsql1b = zhq1 * ztql1 - ztql0;  ztqr1 = zhq1 * ztqr0 + zsqr1a; zsqr1a = zsqr1b; zsqr1b = zhq1 * ztqr1 - ztqr0;
+  ztql2 = zhq2 * ztql1 + zsql2a; zsql2a = zsql2b; zsql2b = zhq2 * ztql2 - ztql1;  ztqr2 = zhq2 * ztqr1 + zsqr2a; zsqr2a = zsqr2b; zsqr2b = zhq2 * ztqr2 - ztqr1;
+  ztql3 = zhq3 * ztql2 + zsql3a; zsql3a = zsql3b; zsql3b = zhq3 * ztql3 - ztql2;  ztqr3 = zhq3 * ztqr2 + zsqr3a; zsqr3a = zsqr3b; zsqr3b = zhq3 * ztqr3 - ztqr2;
+  ztql4 = zhq4 * ztql3 + zsql4a; zsql4a = zsql4b; zsql4b = zhq4 * ztql4 - ztql3;  ztqr4 = zhq4 * ztqr3 + zsqr4a; zsqr4a = zsqr4b; zsqr4b = zhq4 * ztqr4 - ztqr3;
+  ztql5 = zhq5 * ztql4 + zsql5a; zsql5a = zsql5b; zsql5b = zhq5 * ztql5 - ztql4;  ztqr5 = zhq5 * ztqr4 + zsqr5a; zsqr5a = zsqr5b; zsqr5b = zhq5 * ztqr5 - ztqr4;
+  ztql6 = zhq6 * ztql5 + zsql6a; zsql6a = zsql6b; zsql6b = zhq6 * ztql6 - ztql5;  ztqr6 = zhq6 * ztqr5 + zsqr6a; zsqr6a = zsqr6b; zsqr6b = zhq6 * ztqr6 - ztqr5;
+  ztql7 = zhq7 * ztql6 + zsql7a; zsql7a = zsql7b; zsql7b = zhq7 * ztql7 - ztql6;  ztqr7 = zhq7 * ztqr6 + zsqr7a; zsqr7a = zsqr7b; zsqr7b = zhq7 * ztqr7 - ztqr6;
+  ztql8 = zhq8 * ztql7 + zsql8a; zsql8a = zsql8b; zsql8b = zhq8 * ztql8 - ztql7;  ztqr8 = zhq8 * ztqr7 + zsqr8a; zsqr8a = zsqr8b; zsqr8b = zhq8 * ztqr8 - ztqr7;
+  ztql9 = zhq9 * ztql8 + zsql9a; zsql9a = zsql9b; zsql9b = zhq9 * ztql9 - ztql8;  ztqr9 = zhq9 * ztqr8 + zsqr9a; zsqr9a = zsqr9b; zsqr9b = zhq9 * ztqr9 - ztqr8;
+  ztql10 = zhq10 * ztql9 + zsql10a; zsql10a = zsql10b; zsql10b = zhq10 * ztql10 - ztql9;  ztqr10 = zhq10 * ztqr9 + zsqr10a; zsqr10a = zsqr10b; zsqr10b = zhq10 * ztqr10 - ztqr9;
+  ztql11 = zhq11 * ztql10 + zsql11a; zsql11a = zsql11b; zsql11b = zhq11 * ztql11 - ztql10;  ztqr11 = zhq11 * ztqr10 + zsqr11a; zsqr11a = zsqr11b; zsqr11b = zhq11 * ztqr11 - ztqr10;
+  zqil = zqdl; zqir = zqdr; zqdl = ztql11; zqdr = ztqr11;
+  // 2x up-sampling of I and Q: branch a gives the even samples, branch b the odd ones
+  zuila0 = zoa0 * ztil11 + zuila0s; zuila0s = ztil11 - zoa0 * zuila0;  zuira0 = zoa0 * ztir11 + zuira0s; zuira0s = ztir11 - zoa0 * zuira0;  zuqla0 = zoa0 * zqil + zuqla0s; zuqla0s = zqil - zoa0 * zuqla0;  zuqra0 = zoa0 * zqir + zuqra0s; zuqra0s = zqir - zoa0 * zuqra0;
+  zuila1 = zoa1 * zuila0 + zuila1s; zuila1s = zuila0 - zoa1 * zuila1;  zuira1 = zoa1 * zuira0 + zuira1s; zuira1s = zuira0 - zoa1 * zuira1;  zuqla1 = zoa1 * zuqla0 + zuqla1s; zuqla1s = zuqla0 - zoa1 * zuqla1;  zuqra1 = zoa1 * zuqra0 + zuqra1s; zuqra1s = zuqra0 - zoa1 * zuqra1;
+  zuila2 = zoa2 * zuila1 + zuila2s; zuila2s = zuila1 - zoa2 * zuila2;  zuira2 = zoa2 * zuira1 + zuira2s; zuira2s = zuira1 - zoa2 * zuira2;  zuqla2 = zoa2 * zuqla1 + zuqla2s; zuqla2s = zuqla1 - zoa2 * zuqla2;  zuqra2 = zoa2 * zuqra1 + zuqra2s; zuqra2s = zuqra1 - zoa2 * zuqra2;
+  zuila3 = zoa3 * zuila2 + zuila3s; zuila3s = zuila2 - zoa3 * zuila3;  zuira3 = zoa3 * zuira2 + zuira3s; zuira3s = zuira2 - zoa3 * zuira3;  zuqla3 = zoa3 * zuqla2 + zuqla3s; zuqla3s = zuqla2 - zoa3 * zuqla3;  zuqra3 = zoa3 * zuqra2 + zuqra3s; zuqra3s = zuqra2 - zoa3 * zuqra3;
+  zuila4 = zoa4 * zuila3 + zuila4s; zuila4s = zuila3 - zoa4 * zuila4;  zuira4 = zoa4 * zuira3 + zuira4s; zuira4s = zuira3 - zoa4 * zuira4;  zuqla4 = zoa4 * zuqla3 + zuqla4s; zuqla4s = zuqla3 - zoa4 * zuqla4;  zuqra4 = zoa4 * zuqra3 + zuqra4s; zuqra4s = zuqra3 - zoa4 * zuqra4;
+  zuilb0 = zob0 * ztil11 + zuilb0s; zuilb0s = ztil11 - zob0 * zuilb0;  zuirb0 = zob0 * ztir11 + zuirb0s; zuirb0s = ztir11 - zob0 * zuirb0;  zuqlb0 = zob0 * zqil + zuqlb0s; zuqlb0s = zqil - zob0 * zuqlb0;  zuqrb0 = zob0 * zqir + zuqrb0s; zuqrb0s = zqir - zob0 * zuqrb0;
+  zuilb1 = zob1 * zuilb0 + zuilb1s; zuilb1s = zuilb0 - zob1 * zuilb1;  zuirb1 = zob1 * zuirb0 + zuirb1s; zuirb1s = zuirb0 - zob1 * zuirb1;  zuqlb1 = zob1 * zuqlb0 + zuqlb1s; zuqlb1s = zuqlb0 - zob1 * zuqlb1;  zuqrb1 = zob1 * zuqrb0 + zuqrb1s; zuqrb1s = zuqrb0 - zob1 * zuqrb1;
+  zuilb2 = zob2 * zuilb1 + zuilb2s; zuilb2s = zuilb1 - zob2 * zuilb2;  zuirb2 = zob2 * zuirb1 + zuirb2s; zuirb2s = zuirb1 - zob2 * zuirb2;  zuqlb2 = zob2 * zuqlb1 + zuqlb2s; zuqlb2s = zuqlb1 - zob2 * zuqlb2;  zuqrb2 = zob2 * zuqrb1 + zuqrb2s; zuqrb2s = zuqrb1 - zob2 * zuqrb2;
+  zuilb3 = zob3 * zuilb2 + zuilb3s; zuilb3s = zuilb2 - zob3 * zuilb3;  zuirb3 = zob3 * zuirb2 + zuirb3s; zuirb3s = zuirb2 - zob3 * zuirb3;  zuqlb3 = zob3 * zuqlb2 + zuqlb3s; zuqlb3s = zuqlb2 - zob3 * zuqlb3;  zuqrb3 = zob3 * zuqrb2 + zuqrb3s; zuqrb3s = zuqrb2 - zob3 * zuqrb3;
+  zuilb4 = zob4 * zuilb3 + zuilb4s; zuilb4s = zuilb3 - zob4 * zuilb4;  zuirb4 = zob4 * zuirb3 + zuirb4s; zuirb4s = zuirb3 - zob4 * zuirb4;  zuqlb4 = zob4 * zuqlb3 + zuqlb4s; zuqlb4s = zuqlb3 - zob4 * zuqlb4;  zuqrb4 = zob4 * zuqrb3 + zuqrb4s; zuqrb4s = zuqrb3 - zob4 * zuqrb4;
+  // quadrature oscillator, one step per 2x sample; the real part of (I + jQ) e^(j phase)
+  zvel = zuila4 * zocl - zuqla4 * zosl; zver = zuira4 * zocr - zuqra4 * zosr;
+  t = zocl * zrc - zosl * zrs; zosl = zosl * zrc + zocl * zrs; zocl = t;  t = zocr * zrc - zosr * zrsr; zosr = zosr * zrc + zocr * zrsr; zocr = t;
+  zvol = zuilb4 * zocl - zuqlb4 * zosl; zvor = zuirb4 * zocr - zuqrb4 * zosr;
+  t = zocl * zrc - zosl * zrs; zosl = zosl * zrc + zocl * zrs; zocl = t;  t = zocr * zrc - zosr * zrsr; zosr = zosr * zrc + zocr * zrsr; zocr = t;
+  t = 1.5 - 0.5 * (zocl * zocl + zosl * zosl); zocl *= t; zosl *= t;  t = 1.5 - 0.5 * (zocr * zocr + zosr * zosr); zocr *= t; zosr *= t;
+  // 2x down-sampling: (branch a of the odd samples + branch b of the even samples) / 2
+  zdla0 = zoa0 * zvol + zdla0s; zdla0s = zvol - zoa0 * zdla0;  zdra0 = zoa0 * zvor + zdra0s; zdra0s = zvor - zoa0 * zdra0;
+  zdla1 = zoa1 * zdla0 + zdla1s; zdla1s = zdla0 - zoa1 * zdla1;  zdra1 = zoa1 * zdra0 + zdra1s; zdra1s = zdra0 - zoa1 * zdra1;
+  zdla2 = zoa2 * zdla1 + zdla2s; zdla2s = zdla1 - zoa2 * zdla2;  zdra2 = zoa2 * zdra1 + zdra2s; zdra2s = zdra1 - zoa2 * zdra2;
+  zdla3 = zoa3 * zdla2 + zdla3s; zdla3s = zdla2 - zoa3 * zdla3;  zdra3 = zoa3 * zdra2 + zdra3s; zdra3s = zdra2 - zoa3 * zdra3;
+  zdla4 = zoa4 * zdla3 + zdla4s; zdla4s = zdla3 - zoa4 * zdla4;  zdra4 = zoa4 * zdra3 + zdra4s; zdra4s = zdra3 - zoa4 * zdra4;
+  zdlb0 = zob0 * zvel + zdlb0s; zdlb0s = zvel - zob0 * zdlb0;  zdrb0 = zob0 * zver + zdrb0s; zdrb0s = zver - zob0 * zdrb0;
+  zdlb1 = zob1 * zdlb0 + zdlb1s; zdlb1s = zdlb0 - zob1 * zdlb1;  zdrb1 = zob1 * zdrb0 + zdrb1s; zdrb1s = zdrb0 - zob1 * zdrb1;
+  zdlb2 = zob2 * zdlb1 + zdlb2s; zdlb2s = zdlb1 - zob2 * zdlb2;  zdrb2 = zob2 * zdrb1 + zdrb2s; zdrb2s = zdrb1 - zob2 * zdrb2;
+  zdlb3 = zob3 * zdlb2 + zdlb3s; zdlb3s = zdlb2 - zob3 * zdlb3;  zdrb3 = zob3 * zdrb2 + zdrb3s; zdrb3s = zdrb2 - zob3 * zdrb3;
+  zdlb4 = zob4 * zdlb3 + zdlb4s; zdlb4s = zdlb3 - zob4 * zdlb4;  zdrb4 = zob4 * zdrb3 + zdrb4s; zdrb4s = zdrb3 - zob4 * zdrb4;
+  wl = 0.5 * (zdla4 + zdlb4); wr = 0.5 * (zdra4 + zdrb4);
+);
+// ---- end of shifter core ----
+
+function wet_reset() (
+  shift_reset(); dci.st_reset(); dco.st_reset();
+  ilc.cut_reset(); ihc.cut_reset(); olc.cut_reset(); ohc.cut_reset();
+);
+
+// ---- MIDI ----
+// The shift follows the last held note: ratio x the note's frequency (with pitch bend). Between
+// notes the pitch glides over Glide; a note that takes over from Shift (Hz) starts at once.
+
+function note_target(n) (
+  mact && gl_len > 0 ? ( gl_n = gl_len; gl_step = (n - pitch) / gl_len; ) : ( pitch = n; gl_n = 0; );
+  tgt = n; mact = 1; fdirty = 1;
+);
+function held_remove(n) local(i, j) (
+  i = j = 0;
+  loop(nheld, HELD[i] !== n ? ( HELD[j] = HELD[i]; j += 1; ); i += 1; );
+  nheld = j;
+);
+function midi_event(st, d1, d2) (
+  st &= 240;
+  st === 144 && d2 > 0 ? (
+    held_remove(d1); HELD[nheld] = d1; nheld += 1;
+    note_target(d1);
+  ) : st === 128 || st === 144 ? (
+    held_remove(d1);
+    nheld > 0 ? ( HELD[nheld - 1] !== tgt ? note_target(HELD[nheld - 1]); ) : p_midi === 1 ? mact = 0;
+  ) : st === 224 ? (
+    bendv = (d1 + 128 * d2 - 8192) / 8192; fdirty = 1;
+  ) : st === 176 && (d1 === 120 || d1 === 123) ? (
+    nheld = 0; p_midi === 1 ? mact = 0;
+  );
+);
+
+// ---- controls ----
+
+function structure_differs() (
+  n_mode !== mode || n_xs !== xs || n_ilc !== ilc.m || n_ihc !== ihc.m || n_olc !== olc.m || n_ohc !== ohc.m
+    || n_right !== p_right;
+);
+function apply_structure() (
+  mode = n_mode; xs = n_xs; p_right = n_right; oscdirty = 1;
+  ilc.m = n_ilc; ihc.m = n_ihc; olc.m = n_olc; ohc.m = n_ohc;
+  xl.g = xl.gt; xh.g = xh.gt; ilc.g = ilc.gt; ihc.g = ihc.gt; olc.g = olc.gt; ohc.g = ohc.gt;
+  xl.xo_reset(); xh.xo_reset(); ilc.cut_reset(); ihc.cut_reset(); olc.cut_reset(); ohc.cut_reset();
+  xl.xo_set(0); xh.xo_set(1);
+  ilc.m ? ilc.cut_set(); ihc.m ? ihc.cut_set(); olc.m ? olc.cut_set(); ohc.m ? ohc.cut_set();
+);
+function fg(f) ( tan($pi * min(f, 0.45 * srate) / srate); );
+
+function controls(snap) local(m) (
+  n_mode = min(2, max(0, floor(s_mode + 0.5)));
+  n_xs = min(2, max(0, floor(s_xslope + 0.5)));
+  n_ilc = cut_m(s_ilcs); n_ihc = cut_m(s_ihcs); n_olc = cut_m(s_olcs); n_ohc = cut_m(s_ohcs);
+  n_right = s_right >= 0.5;
+  p_midi = min(2, max(0, floor(s_midi + 0.5)));
+  xl.gt = fg(s_xlo); xh.gt = fg(s_xhi);
+  ilc.gt = fg(s_ilcf); ihc.gt = fg(s_ihcf); olc.gt = fg(s_olcf); ohc.gt = fg(s_ohcf);
+  sh_t = s_shift; rt_t = s_ratio;
+  m = min(1, max(0, s_mix / 100));
+  gw_t = sin(m * $pi / 2); gd_t = m < 1 ? cos(m * $pi / 2) : 0;
+  gl_len = floor(s_glide * srate / 1000 + 0.5);
+  oscdirty = fdirty = 1;
+  p_midi === 0 ? ( mact = nheld = gl_n = 0; ) : p_midi === 1 && nheld === 0 ? mact = 0;
+  snap ? (
+    sh = sh_t; rt = rt_t; gw = gw_t; gd = gd_t;
+    apply_structure();
+    fade = 1; pending = 0;
+  ) : (
+    pending = structure_differs();
+  );
+  slider_show(2 ^ 3 + 2 ^ 5, n_mode < 2);  // Low crossover, Crossover slope
+  slider_show(2 ^ 4, n_mode === 0);        // High crossover
+  slider_show(2 ^ 8 + 2 ^ 9 + 2 ^ 10, p_midi > 0); // Note ratio, Glide, Pitch bend range
+  slider_show(2 ^ 12, n_ilc > 0);
+  slider_show(2 ^ 14, n_ihc > 0);
+  slider_show(2 ^ 16, n_olc > 0);
+  slider_show(2 ^ 18, n_ohc > 0);
+);
+
+hb_design(HILB, 24, 2 * 12 / srate);  // Hilbert pair from 12 Hz to srate/2 - 12 Hz: image -130 dB at 44.1 and
+                                      // 48 kHz, -112 dB at 88.2 and 96 kHz, -95 dB at 192 kHz
+hb_design(HBOS, 10, 0.04);            // 2x filters: flat to 0.46 srate, -124 dB from 0.54 srate
+shift_coefs();
+shift_reset();
+dci.hp_set(tan($pi * 7 / srate), SQ2);
+dco.hp_set(tan($pi * 7 / srate), SQ2);
+ihc.is_lp = ohc.is_lp = 1;
+controls(1);
+
+@slider
+controls(0);
+
+@block
+// MIDI in
+mq_n = 0;
+while (midirecv(ofs, m1, m2, m3)) (
+  p_midi > 0 && mq_n < 256 ? ( q = MQ + 4 * mq_n; q[0] = ofs; q[1] = m1; q[2] = m2; q[3] = m3; mq_n += 1; );
+  midisend(ofs, m1, m2, m3);
+);
+// MIDI end
+mq_i = smp_i = 0;
+
+@sample
+while (mq_i < mq_n && MQ[4 * mq_i] <= smp_i) ( q = MQ + 4 * mq_i; midi_event(q[1], q[2], q[3]); mq_i += 1; );
+smp_i += 1;
+
+// shift in Hz
+sh !== sh_t ? ( sh += (sh_t - sh) * SMC; abs(sh_t - sh) < 0.0001 ? sh = sh_t; );
+rt !== rt_t ? ( rt += (rt_t - rt) * SMC; abs(rt_t - rt) < 0.000001 ? rt = rt_t; );
+mact ? (
+  gl_n > 0 ? ( gl_n -= 1; pitch = gl_n > 0 ? pitch + gl_step : tgt; fdirty = 1; );
+  fdirty ? ( fdirty = 0; fnote = 440 * 2 ^ ((pitch + s_bend * bendv - 69) / 12); );
+  dhz = rt * fnote;
+) : dhz = sh;
+dhz !== dhz0 || oscdirty ? (
+  dhz0 = dhz; oscdirty = 0;
+  t = $pi * max(-HZMAX, min(HZMAX, dhz)) / srate;   // oscillator step per 2x sample
+  zrc = cos(t); zrs = sin(t); zrsr = p_right ? -zrs : zrs;
+);
+
+// structure changes: fade out, switch, fade in
+pending ? (
+  fade -= FSTEP;
+  fade <= 0 ? ( fade = 0; pending = 0; apply_structure(); );
+) : fade < 1 ? ( fade = min(1, fade + FSTEP); );
+
+// smoothing of the mix and of the filter frequencies in use
+gw !== gw_t ? ( gw += (gw_t - gw) * SMC; abs(gw_t - gw) < 0.000001 ? gw = gw_t; );
+gd !== gd_t ? ( gd += (gd_t - gd) * SMC; abs(gd_t - gd) < 0.000001 ? gd = gd_t; );
+mode < 2 && xl.g !== xl.gt ? ( xl.glide_g(); xl.xo_set(0); );
+mode === 0 && xh.g !== xh.gt ? ( xh.glide_g(); xh.xo_set(1); );
+ilc.m && ilc.g !== ilc.gt ? ( ilc.glide_g(); ilc.cut_set(); );
+ihc.m && ihc.g !== ihc.gt ? ( ihc.glide_g(); ihc.cut_set(); );
+olc.m && olc.g !== olc.gt ? ( olc.glide_g(); olc.cut_set(); );
+ohc.m && ohc.g !== ohc.gt ? ( ohc.glide_g(); ohc.cut_set(); );
+
+// band split: shifted band (b0, b1), the rest (r0, r1)
+mode === 0 ? (
+  u0 = spl0; u1 = spl1;
+  xl.xo_split(); bl0 = xlo0; bl1 = xlo1;
+  u0 = xhi0; u1 = xhi1;
+  xh.xo_split(); b0 = xlo0; b1 = xlo1; r0 = xhi0; r1 = xhi1;
+  u0 = bl0; u1 = bl1;
+  xh.xo_ap(); r0 += u0; r1 += u1;
+) : mode === 1 ? (
+  u0 = spl0; u1 = spl1;
+  xl.xo_split(); b0 = xhi0; b1 = xhi1; r0 = xlo0; r1 = xlo1;
+) : (
+  b0 = spl0; b1 = spl1; r0 = r1 = 0;
+);
+
+gw !== 0 ? (
+  u0 = b0; u1 = b1;
+  dci.hp_run();
+  ilc.m ? ilc.cut_run();
+  ihc.m ? ihc.cut_run();
+  wl = u0; wr = u1;
+  shift_core();
+  u0 = wl; u1 = wr;
+  dco.hp_run();
+  olc.m ? olc.cut_run();
+  ohc.m ? ohc.cut_run();
+  r0 += gd * b0 + gw * u0; r1 += gd * b1 + gw * u1;
+  wet_live = 1;
+) : (
+  wet_live ? ( wet_reset(); wet_live = 0; );
+  r0 += gd * b0; r1 += gd * b1;
+);
+fade < 1 ? ( t = fade * fade * (3 - 2 * fade); r0 *= t; r1 *= t; );
+spl0 = r0; spl1 = r1;
