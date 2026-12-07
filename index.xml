@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="4ddcc2874d35c96867c978c6ac429dea8a43627d">
+<index version="1" name="Blind Producers" commit="296cb451795171a38f50c0bacce846633daca861">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -300,6 +300,26 @@
       <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
         <changelog><![CDATA[Initial release]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Space/BP%20Glacier.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Stereo">
+    <reapack name="BP Haas Widener.jsfx" type="effect" desc="BP Haas Widener">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Widens a sound with a short delay on the left and a longer one on the right, added to the side signal only. The mono sum stays exactly the input, so the sound doesn't change in mono.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Left and right delays from 0.1 to 40 ms.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Width from 0 to 200 %.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Low cut and high cut on the widening, with one slope from 6 to 48 dB/oct for both.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-07T00:25:00Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/296cb451795171a38f50c0bacce846633daca861/Stereo/BP%20Haas%20Widener.jsfx</source>
       </version>
     </reapack>
   </category>
