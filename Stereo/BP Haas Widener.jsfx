@@ -1,0 +1,197 @@
+desc:BP Haas Widener
+author: Blind Producers
+version: 1.0
+tags: stereo widener haas delay mid side mono compatible
+changelog:
+  Initial release
+about:
+  Widens a sound with a short delay on the left and a longer one on the right, added to the side signal only. The mono sum stays exactly the input, so the sound doesn't change in mono.
+  - Left and right delays from 0.1 to 40 ms.
+  - Width from 0 to 200 %.
+  - Low cut and high cut on the widening, with one slope from 6 to 48 dB/oct for both.
+slider1:s_left=4.5<0.1,40,0.1>Left delay (ms)
+slider2:s_right=10<0.1,40,0.1>Right delay (ms)
+slider3:s_width=100<0,200,1>Width (%)
+slider4:s_lowcut=200<20,20000,1:log>Low cut (Hz)
+slider5:s_highcut=20000<20,20000,1:log>High cut (Hz)
+slider6:s_slope=3<0,5,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct}>Filter slope
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow
+//   mid = (L + R) / 2 into a delay line, read at the left and right delays (cubic Hermite)
+//   side = (left tap - right tap) / 2 -> low cut -> high cut -> x width
+//   out L = L + side, out R = R - side, so L + R is always the input's.
+// Both cuts are Butterworth: trapezoidal state-variable sections, plus a one-pole section for odd orders.
+
+ms_max = 40;
+size = ceil(ms_max * 0.001 * srate) + 4;
+buf = 0;              // 2 * size slots: each sample is written at w and w + size, so reads never wrap
+hp = 2 * size;        // low cut: 4 sections of (k, a1, a2, a3, ic1, ic2), then the one-pole state at 24
+lp = hp + 32;         // high cut, same layout
+memset(0, 0, lp + 32);
+w = 0;
+
+sm = 1 - exp(-1 / (0.02 * srate));   // 20 ms smoothing of the delays, width and cutoffs
+fstep = 1 / (0.005 * srate);         // 5 ms fade out, then in, when the slope changes
+
+function targets()
+(
+  tl = max(1, s_left * 0.001 * srate);
+  tr = max(1, s_right * 0.001 * srate);
+  tw = s_width * 0.005;               // includes the side's 1/2
+  thp = tan($pi * min(s_lowcut, 0.49 * srate) / srate);
+  tlp = tan($pi * min(s_highcut, 0.49 * srate) / srate);
+  want = floor(s_slope + 0.5);
+  want = want < 4 ? want + 1 : (want == 4 ? 6 : 8);
+);
+
+// Section coefficients for g = tan(pi * fc / srate); returns the one-pole coefficient.
+function coefs(f, g) local(j, a1)
+(
+  j = 0;
+  loop(nsec,
+    a1 = 1 / (1 + g * (g + f[j]));
+    f[j + 1] = a1;
+    f[j + 2] = g * a1;
+    f[j + 3] = g * g * a1;
+    j += 6;
+  );
+  g / (1 + g);
+);
+
+// Butterworth of order n: pole pairs at (2j - 1 + odd) * pi / (2n) from the negative real axis, j = 1..
+// Clears every filter state.
+function set_order(n) local(j, k)
+(
+  order = n;
+  odd = n & 1;
+  nsec = (n - odd) / 2;
+  memset(hp, 0, 64);
+  j = 0;
+  loop(nsec,
+    k = 2 * cos((2 * j + 1 + odd) * $pi / (2 * n));
+    hp[6 * j] = k;
+    lp[6 * j] = k;
+    j += 1;
+  );
+  hpg = coefs(hp, ghp);
+  lpg = coefs(lp, glp);
+);
+
+// Delay line read d samples back (d >= 1), cubic Hermite.
+function tap(d) local(i, f, p, xm, x0, x1, x2)
+(
+  i = floor(d);
+  f = d - i;
+  p = w + size - i;
+  xm = buf[p + 1]; x0 = buf[p]; x1 = buf[p - 1]; x2 = buf[p - 2];
+  (((0.5 * (x2 - xm) + 1.5 * (x0 - x1)) * f + xm - 2.5 * x0 + 2 * x1 - 0.5 * x2) * f + 0.5 * (x1 - xm)) * f + x0;
+);
+
+// Jumps to the targets, except width. Used at @init and while the width is 0.
+function snap_all()
+(
+  dl = tl;
+  dr = tr;
+  ghp = thp;
+  glp = tlp;
+  fade = 1;
+  set_order(want);
+);
+
+targets();
+snap_all();
+wd = tw;
+
+@slider
+targets();
+wd == 0 ? snap_all();
+
+@sample
+mid = (spl0 + spl1) * 0.5;
+buf[w] = mid;
+buf[w + size] = mid;
+
+wd != tw ? (
+  wd += (tw - wd) * sm;
+  abs(tw - wd) < 0.000001 ? wd = tw;
+);
+
+wd != 0 ? (
+  dl != tl ? (
+    dl += (tl - dl) * sm;
+    abs(tl - dl) < 0.0001 ? dl = tl;
+  );
+  dr != tr ? (
+    dr += (tr - dr) * sm;
+    abs(tr - dr) < 0.0001 ? dr = tr;
+  );
+  ghp != thp ? (
+    ghp += (thp - ghp) * sm;
+    abs(thp - ghp) < 0.000001 * thp ? ghp = thp;
+    hpg = coefs(hp, ghp);
+  );
+  glp != tlp ? (
+    glp += (tlp - glp) * sm;
+    abs(tlp - glp) < 0.000001 * tlp ? glp = tlp;
+    lpg = coefs(lp, glp);
+  );
+  order != want ? (
+    fade -= fstep;
+    fade <= 0 ? (
+      fade = 0;
+      set_order(want);
+    );
+  ) : fade < 1 ? (
+    fade = min(1, fade + fstep);
+  );
+
+  s = tap(dl) - tap(dr);
+
+  // low cut
+  odd ? (
+    v = (s - hp[24]) * hpg;
+    y = v + hp[24];
+    hp[24] = y + v;
+    s -= y;
+  );
+  p = hp;
+  loop(nsec,
+    v3 = s - p[5];
+    v1 = p[1] * p[4] + p[2] * v3;
+    v2 = p[5] + p[2] * p[4] + p[3] * v3;
+    p[4] = 2 * v1 - p[4];
+    p[5] = 2 * v2 - p[5];
+    s -= p[0] * v1 + v2;
+    p += 6;
+  );
+
+  // high cut
+  odd ? (
+    v = (s - lp[24]) * lpg;
+    s = v + lp[24];
+    lp[24] = s + v;
+  );
+  p = lp;
+  loop(nsec,
+    v3 = s - p[5];
+    v1 = p[1] * p[4] + p[2] * v3;
+    v2 = p[5] + p[2] * p[4] + p[3] * v3;
+    p[4] = 2 * v1 - p[4];
+    p[5] = 2 * v2 - p[5];
+    s = v2;
+    p += 6;
+  );
+
+  s *= wd * fade;
+  spl0 += s;
+  spl1 -= s;
+);
+
+w += 1;
+w >= size ? w = 0;
