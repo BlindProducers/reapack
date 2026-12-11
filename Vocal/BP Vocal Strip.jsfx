@@ -1,0 +1,2281 @@
+desc:BP Vocal Strip
+author: Blind Producers
+version: 1.0
+tags: vocal channel strip high-pass gate expander pitch correction compressor parallel compression multiband upward compression de-esser eq saturation doubler delay reverb resonance limiter
+changelog:
+  Initial release
+about:
+  A vocal chain in one plugin: high-pass, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay and reverb, then output gain, resonance cut and limiter, in that order. Each module has an on/off switch, and a module that is off uses no CPU. The defaults switch on every module except pitch correction.
+  - The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long reduction, and sets its own makeup gain to keep the voice as loud as before. The de-esser turns the top end down while sibilance stands out from the voice under it.
+  - Saturation runs at twice the sample rate, with a mix for parallel saturation. Presence and air give quiet detail the full boost and hold back on loud peaks and S sounds.
+  - The doubler adds two drifting copies to the left and right. The parallel compressor blends a heavily compressed copy at the same loudness. The delay and reverb come after the compressors, so their tails are not compressed. The delay follows the project tempo or runs in milliseconds, in ping-pong, stereo or mono, with filters, ducking, tape wow and drive. The reverb is a plate or a hall, with ducking.
+  - The multiband compressor raises the quiet parts and turns down the loud parts of three bands, each around its own typical level, at the same loudness. The resonance cut turns down narrow peaks that stand out around a chosen frequency, with a delta to hear what it removes. The limiter keeps peaks under a ceiling with 1.5 ms of lookahead.
+  - 6.5 ms of latency, 17 ms with the defaults, which REAPER compensates. Pitch correction adds 6 to 25 ms at 48 kHz, depending on Pitch range, and the resonance cut 512 samples.
+
+slider1:s_hp=1<0,1,1{Off,On}>High-pass
+slider2:s_hpf=118<20,500,1:log>High-pass frequency (Hz)
+slider3:s_gt=1<0,1,1{Off,On}>Gate
+slider4:s_gthr=-59.4<-80,0,0.1>Gate threshold (dB)
+slider5:s_grng=-20<-60,0,0.1>Gate range (dB)
+slider6:s_tu=0<0,1,1{Off,On}>Pitch correction
+slider7:s_tkey=0<0,11,1{C,C#,D,D#,E,F,F#,G,G#,A,A#,B}>Pitch correction root
+slider8:s_tscale=0<0,14,1{Chromatic,Major,Minor,Harmonic minor,Melodic minor,Major pentatonic,Minor pentatonic,Blues,Dorian,Phrygian,Lydian,Mixolydian,Locrian,Whole tone,Diminished}>Pitch correction scale
+slider9:s_ttime=20<0,400,1>Pitch correction time (ms)
+slider10:s_trange=1<0,4,1{High,Mid,Low,Wide,Bass}>Pitch range
+slider11:s_tref=440<415,466,0.1>Reference pitch (Hz)
+slider12:s_tvdep=0<0,100,1>Vibrato depth (cents)
+slider13:s_tvrate=5.5<2,10,0.1>Vibrato rate (Hz)
+slider14:s_tvdel=250<0,1000,1>Vibrato delay (ms)
+slider15:s_cm=1<0,1,1{Off,On}>Compressor
+slider16:s_cthr=-2.6<-60,0,0.1>Compressor threshold (dB)
+slider17:s_cratio=4.3<1,20,0.01:log>Compressor ratio
+slider18:s_catt=3<0.1,100,0.01:log>Compressor attack (ms)
+slider19:s_crel=100<10,1000,0.1:log>Compressor release (ms)
+slider20:s_ds=1<0,1,1{Off,On}>De-esser
+slider21:s_dthr=-2<-30,20,0.1>De-esser threshold (dB)
+slider22:s_dfreq=5000<2000,12000,1:log>De-esser frequency (Hz)
+slider23:s_eq=1<0,1,1{Off,On}>EQ
+slider24:s_elo=0<-12,12,0.1>EQ low (dB)
+slider25:s_emf=500<100,10000,1:log>EQ mid frequency (Hz)
+slider26:s_emid=0<-12,12,0.1>EQ mid (dB)
+slider27:s_ehi=5.6<-12,12,0.1>EQ high (dB)
+slider28:s_st=1<0,1,1{Off,On}>Saturation
+slider29:s_sdrv=18<0,18,0.1>Saturation drive (dB)
+slider30:s_sstyle=0<0,1,1{Console,Tube}>Saturation style
+slider31:s_smix=28<0,100,1>Saturation mix (%)
+slider32:s_air=1<0,1,1{Off,On}>Presence and air
+slider33:s_apres=6.4<0,12,0.1>Presence (dB)
+slider34:s_aair=9<0,12,0.1>Air (dB)
+slider35:s_db=1<0,1,1{Off,On}>Doubler
+slider36:s_dblev=-22.5<-30,0,0.1>Doubler level (dB)
+slider37:s_dbw=100<0,100,1>Doubler width (%)
+slider38:s_pc=1<0,1,1{Off,On}>Parallel compressor
+slider39:s_pthr=-30<-60,0,0.1>Parallel compressor threshold (dB)
+slider40:s_pratio=8<1,20,0.01:log>Parallel compressor ratio
+slider41:s_pmix=28<0,100,1>Parallel compressor mix (%)
+slider42:s_mb=1<0,1,1{Off,On}>Multiband compressor
+slider43:s_mbmix=100<0,100,1>Multiband mix (%)
+slider44:s_mbup=10<0,100,1>Multiband upward (%)
+slider45:s_mbdn=64<0,100,1>Multiband downward (%)
+slider46:s_mbrel=50<10,1000,1:log>Multiband release (ms)
+slider47:s_dy=1<0,1,1{Off,On}>Delay
+slider48:s_dysync=1<0,1,1{Off,On}>Delay sync
+slider49:s_dyt=6<0,9,1{1/16,1/8 triplet,1/16 dotted,1/8,1/4 triplet,1/8 dotted,1/4,1/2 triplet,1/4 dotted,1/2}>Delay time
+slider50:s_dyms=300<1,2000,1:log>Delay time (ms)
+slider51:s_dymode=0<0,2,1{Ping-pong,Stereo,Mono}>Delay mode
+slider52:s_dyfb=25<0,95,1>Delay feedback (%)
+slider53:s_dylc=497<20,2000,1:log>Delay low cut (Hz)
+slider54:s_dyhc=1000<1000,20000,1:log>Delay high cut (Hz)
+slider55:s_dyduck=7.6<0,24,0.1>Delay ducking (dB)
+slider56:s_dywow=60<0,100,1>Delay wow (%)
+slider57:s_dydrv=8.4<0,24,0.1>Delay drive (dB)
+slider58:s_dylev=-17.2<-40,0,0.1>Delay level (dB)
+slider59:s_rv=1<0,1,1{Off,On}>Reverb
+slider60:s_rvtype=1<0,1,1{Plate,Hall}>Reverb type
+slider61:s_rvdec=3.88<0.2,10,0.01:log>Reverb decay (s)
+slider62:s_rvsize=60<0,100,1>Reverb size (%)
+slider63:s_rvpre=56<0,200,1>Reverb pre-delay (ms)
+slider64:s_rvlc=346<20,1000,1:log>Reverb low cut (Hz)
+slider65:s_rvhc=4139<1000,20000,1:log>Reverb high cut (Hz)
+slider66:s_rvw=78<0,100,1>Reverb width (%)
+slider67:s_rvduck=4.8<0,24,0.1>Reverb ducking (dB)
+slider68:s_rvlev=-22<-40,0,0.1>Reverb level (dB)
+slider69:s_out=0<-24,24,0.1>Output (dB)
+slider70:s_rc=1<0,1,1{Off,On}>Resonance cut
+slider71:s_rcdep=1.2<0,20,0.1>Resonance cut depth (dB)
+slider72:s_rcfreq=4500<100,16000,1:log>Resonance cut frequency (Hz)
+slider73:s_rcdelta=0<0,1,1{Off,On}>Resonance cut delta
+slider74:s_lm=1<0,1,1{Off,On}>Limiter
+slider75:s_lmceil=-0.2<-12,0,0.1>Limiter ceiling (dB)
+slider76:s_lmrel=100<10,1000,1:log>Limiter release (ms)
+
+options:maxmem=4194304
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow, in stereo:
+//   input -> high-pass -> [gate, de-esser and compressor detectors] -> 3 ms delay -> gate gain
+//   -> pitch correction -> compressor -> de-esser shelf -> EQ -> saturation -> presence and air -> doubler
+//   -> parallel compressor -> multiband compressor -> dry out; dry out -> delay and reverb, added to the dry
+//   out -> output gain -> resonance cut -> limiter.
+// The detectors read the signal before the delay, so they act 3 ms ahead of what they turn down; while
+// pitch correction runs, the compressor's and de-esser's gains wait for its latency too. A module
+// switching on or off crossfades over 10 ms (gain modules scale their reduction, the EQ and presence and
+// air glide their gains); once off it is skipped. Delay and reverb tails ring out after their module is
+// switched off, and each stops running once its send and output have been silent.
+ext_tail_size = -1;
+k10 = 10 / log(10);
+db20 = log(10) / 20;
+tiny = 10 ^ -30;
+
+// ---- memory
+function alloc(cnt) ( mtop += cnt; mtop - cnt; );
+function p2(x) ( 2 ^ ceil(log(x) / log(2)); );
+mtop = 0;
+// the auto gains' learned levels first, at addresses that don't depend on the sample rate: with a
+// @serialize section REAPER keeps memory through @init, so they survive playback starts and rate changes
+ca.hist = alloc(96); cb.hist = alloc(96);
+mbl.hist = alloc(96); mbm.hist = alloc(96); mbh.hist = alloc(96);
+mkeep = mtop;
+la_b = alloc(2048);    // lookahead delay, 2 x 1024
+pa_b = alloc(2048);    // parallel compressor lookahead, 2 x 1024
+MBSZ = p2(0.001 * srate + 2); MBM = MBSZ - 1; mb_b = alloc(8 * MBSZ);   // multiband lookahead: full band, then 3 bands, 2 channels each
+LMSZ = p2(0.0065 * srate + 2); LMM = LMSZ - 1;                          // limiter: audio, queue values and times, window minimums
+lm_ab = alloc(2 * LMSZ); lm_qv = alloc(LMSZ); lm_qi = alloc(LMSZ); lm_hb = alloc(LMSZ);
+coef_b = alloc(16);    // filter designs
+wb_b = alloc(24);      // gate: peaks of the last 24 blocks of about 1 ms
+dy_tab = alloc(10);    // delay note values, in beats
+GDSZ = p2(0.025 * srate + 18); GDM = GDSZ - 1; gd_b = alloc(2 * GDSZ);     // compressor and de-esser gains
+DBSZ = p2(0.03 * srate + 16); DBM = DBSZ - 1; db_b = alloc(DBSZ);         // doubler
+DSZ = min(p2(2.503 * srate + 16), 1048576); DSM = DSZ - 1;                 // delay, per side
+dyl_b = alloc(DSZ); dyr_b = alloc(DSZ);
+RPSZ = p2(0.2 * srate + 4); RPM = RPSZ - 1; rp_b = alloc(RPSZ);            // reverb pre-delay
+DFSZ = p2(0.0112 * srate + 2); DFM = DFSZ - 1; df_b = alloc(4 * DFSZ);     // reverb diffusers
+APSZ = p2(0.0134 * srate + 2); APM = APSZ - 1; ap_b = alloc(8 * APSZ);     // reverb line all-passes
+TSZ = p2(0.1956 * srate + 4); TMSK = TSZ - 1; tl_b = alloc(8 * TSZ);       // reverb lines
+RVM = max(max(TMSK, APM), max(RPM, DFM));
+// pitch correction: input rings (left, right, low-passed mono) and the decimated ring, each written
+// twice so a window never wraps, then the YIN buffers, all in one block; marks; grains; the sinc table
+tu_rl = alloc(131072); tu_rr = alloc(131072); tu_rp = alloc(131072);
+tu_rdb = alloc(8192); tu_ddb = alloc(512); tu_dnb = alloc(512);
+tu_mkb = alloc(64);
+tu_grs = alloc(24); tu_gra = alloc(24); tu_grh = alloc(24); tu_grhl = alloc(24);
+tu_grg = alloc(24); tu_grc = alloc(24); tu_grold = alloc(24); tu_gron = alloc(24);
+tu_mdf = alloc(512); tu_df7 = alloc(16); tu_allow = alloc(16); tu_smask = alloc(16);
+tu_tab = alloc(1025 * 32);
+ca.gst = alloc(96); cb.gst = alloc(96);  // auto gain: the static curve's gain at each level
+mbl.gst = alloc(96); mbm.gst = alloc(96); mbh.gst = alloc(96);
+// resonance cut: the FFT buffers inside one aligned block (an FFT buffer must not cross a 65536 boundary),
+// rings, windows, per-bin tables
+rc_n = 512 * (srate > 64000 ? (srate > 128000 ? 4 : 2) : 1); RCBS = rc_n / 2 + 2;
+mtop = ceil(mtop / 4096) * 4096; rc_fa = alloc(rc_n); rc_fb = alloc(rc_n);
+rc_ia = alloc(rc_n); rc_ib = alloc(rc_n); rc_oa = alloc(rc_n); rc_ob = alloc(rc_n);
+rc_hw = alloc(rc_n); rc_ola = alloc(rc_n);
+rc_ps = alloc(RCBS); rc_cut = alloc(RCBS);
+rc_pw = alloc(RCBS); rc_gn = alloc(RCBS); rc_lv = alloc(RCBS); rc_fe = alloc(RCBS); rc_fs = alloc(RCBS); rc_lin = alloc(RCBS);
+rc_wt = alloc(RCBS); rc_ws = alloc(RCBS); rc_lg = alloc(RCBS); rc_wr = alloc(RCBS); rc_emul = alloc(RCBS);
+rc_fllo = alloc(RCBS); rc_flhi = alloc(RCBS); rc_flinv = alloc(RCBS);
+rc_lclo = alloc(RCBS); rc_lchi = alloc(RCBS); rc_lcinv = alloc(RCBS);
+rc_wdlo = alloc(RCBS); rc_wdhi = alloc(RCBS); rc_wdinv = alloc(RCBS);
+rc_sf = alloc(RCBS); rc_sl = alloc(RCBS); rc_sw = alloc(RCBS); rc_sc = alloc(RCBS); rc_sd = alloc(RCBS);
+memset(mkeep, 0, mtop - mkeep);
+
+dy_tab[0] = 1 / 4; dy_tab[1] = 1 / 3; dy_tab[2] = 3 / 8; dy_tab[3] = 1 / 2; dy_tab[4] = 2 / 3;
+dy_tab[5] = 3 / 4; dy_tab[6] = 1; dy_tab[7] = 4 / 3; dy_tab[8] = 3 / 2; dy_tab[9] = 2;
+// scales as bit masks of the semitones above the root
+tu_smask[0] = 4095; tu_smask[1] = 2741; tu_smask[2] = 1453; tu_smask[3] = 2477; tu_smask[4] = 2733;
+tu_smask[5] = 661; tu_smask[6] = 1193; tu_smask[7] = 1257; tu_smask[8] = 1709; tu_smask[9] = 1451;
+tu_smask[10] = 2773; tu_smask[11] = 1717; tu_smask[12] = 1387; tu_smask[13] = 1365; tu_smask[14] = 2925;
+
+// ---- trapezoidal state-variable filter
+function svf_set(fc, q) instance(k, a1, a2, a3) local(g) (
+  g = tan($pi * min(fc, 0.49 * srate) / srate); k = 1 / q;
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+);
+function svf_clear() instance(ic1, ic2, v1, v2) ( ic1 = ic2 = v1 = v2 = 0; );
+function svf_hp(v0) instance(k, a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v0 - k * v1 - v2;
+);
+function svf_lp(v0) instance(a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v2;
+);
+// band-pass v1 and low-pass v2 kept in the instance
+function svf(v0) instance(a1, a2, a3, ic1, ic2, v1, v2) local(v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+);
+
+// ---- all-pass coefficients of an elliptic half-band filter (Valenzuela and Constantinides): cnt
+// coefficients for a transition band of 0.25 +- tbw of the sample rate, written to dst
+function agm(a, b) local(t) ( loop(10, t = 0.5 * (a + b); b = sqrt(a * b); a = t; ); a; );
+function halfband_design(dst, cnt, tbw) local(k, q, i, m, num, den, w, x) (
+  k = sqr(tan((1 - 4 * tbw) * $pi / 4));
+  q = exp(-$pi * agm(1, sqrt(1 - k * k)) / agm(1, k));  // nome: exp(-pi K(k') / K(k))
+  i = 1;
+  loop(cnt,
+    num = 0; den = 1; m = 0;
+    loop(10,
+      num += (m & 1 ? -1 : 1) * q ^ (m * (m + 1)) * sin((2 * m + 1) * $pi * i / (2 * cnt + 1));
+      m > 0 ? den += 2 * (m & 1 ? -1 : 1) * q ^ (m * m) * cos(2 * m * $pi * i / (2 * cnt + 1));
+      m += 1;
+    );
+    w = sqr(2 * q ^ 0.25 * num / den);
+    x = sqrt((1 - w * k) * (1 - w / k)) / (1 + w);
+    dst[i - 1] = (1 - x) / (1 + x);
+    i += 1;
+  );
+);
+
+// ---- peak power for the gate and the compressor: squared magnitude of the analytic signal, from two
+// chains of 6 all-pass sections 90 degrees apart from 10 Hz up (the half-band branches shifted by a
+// quarter of the sample rate, the second delayed a sample), so low notes don't ripple. The larger of it
+// and the instantaneous square answers onsets at once. A section (c - z^-2) / (1 - c z^-2) only reaches
+// two samples back, so it runs as a one-state section on even and odd samples apart.
+function hpair(x) instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) local(v, xa, xb) (
+  xa = xb = x;
+  v = xa + hc0 * a0; xa = hc0 * v - a0; a0 = v;   v = xb + hc1 * b0; xb = hc1 * v - b0; b0 = v;
+  v = xa + hc2 * a1; xa = hc2 * v - a1; a1 = v;   v = xb + hc3 * b1; xb = hc3 * v - b1; b1 = v;
+  v = xa + hc4 * a2; xa = hc4 * v - a2; a2 = v;   v = xb + hc5 * b2; xb = hc5 * v - b2; b2 = v;
+  v = xa + hc6 * a3; xa = hc6 * v - a3; a3 = v;   v = xb + hc7 * b3; xb = hc7 * v - b3; b3 = v;
+  v = xa + hc8 * a4; xa = hc8 * v - a4; a4 = v;   v = xb + hc9 * b4; xb = hc9 * v - b4; b4 = v;
+  v = xa + hc10 * a5; xa = hc10 * v - a5; a5 = v; v = xb + hc11 * b5; xb = hc11 * v - b5; b5 = v;
+  ya = xa;
+  xb;
+);
+function hpair_clear() instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) (
+  a0 = a1 = a2 = a3 = a4 = a5 = b0 = b1 = b2 = b3 = b4 = b5 = ya = 0;
+);
+function hilbert_pow(x) instance(d1, odd) local(xa, xb, y) (
+  (odd = !odd) ? ( xb = this.o.hpair(x); xa = this.o.ya; ) : ( xb = this.e.hpair(x); xa = this.e.ya; );
+  y = d1; d1 = xb;  // the second chain's extra sample of delay
+  max(x * x, xa * xa + y * y);
+);
+function hilbert_clear() instance(d1, odd) ( this.e.hpair_clear(); this.o.hpair_clear(); d1 = odd = 0; );
+
+// ---- filter bands (high-pass, EQ, saturation bandwidth), working in place on xl and xr.
+// Digital biquad from an analog prototype n(s') / d(s'), s' = s / (2 pi f0), coefficients from s'^0 up
+// (d2 = 0: first order). The poles map exactly (z = e^(sT)); the numerator is fitted so the magnitude
+// equals the analog one at 0 Hz, at Nyquist and, for second order, at f0 (Vicanek's matched method).
+function bq_design(n0, n1, n2, d0, d1, d2, f0) instance(b0, b1, b2, a1, a2)
+  local(tt, ds, re, im, p1, p2, x, h0, h1, hm, ph0, ph1, ph2, am, bb0, bb1, bb2, ww) (
+  tt = 2 * $pi * f0 / srate;
+  d2 === 0 ? (
+    a1 = -exp(-tt * d0 / d1); a2 = 0;
+  ) : (
+    ds = d1 * d1 - 4 * d0 * d2;
+    ds < 0 ? (
+      re = -tt * d1 / (2 * d2); im = tt * sqrt(-ds) / (2 * d2);
+      a1 = -2 * exp(re) * cos(im); a2 = exp(2 * re);
+    ) : (
+      p1 = tt * (-d1 + sqrt(ds)) / (2 * d2); p2 = tt * (-d1 - sqrt(ds)) / (2 * d2);
+      a1 = -(exp(p1) + exp(p2)); a2 = exp(p1 + p2);
+    );
+  );
+  // analog |H|^2 at 0 Hz and at Nyquist
+  h0 = sqr(n0) / sqr(d0);
+  x = 0.5 * srate / f0;
+  h1 = (sqr(n0 - n2 * x * x) + sqr(n1 * x)) / (sqr(d0 - d2 * x * x) + sqr(d1 * x));
+  bb0 = h0 * sqr(1 + a1 + a2);
+  bb1 = h1 * sqr(1 - a1 + a2);
+  d2 === 0 ? (
+    b0 = 0.5 * (sqrt(bb0) + sqrt(bb1)); b1 = 0.5 * (sqrt(bb0) - sqrt(bb1)); b2 = 0;
+  ) : (
+    hm = sqr(n0 - n2) + sqr(n1);
+    hm /= sqr(d0 - d2) + sqr(d1);
+    ph1 = sqr(sin(0.5 * tt)); ph0 = 1 - ph1; ph2 = 4 * ph0 * ph1;
+    am = sqr(1 + a1 + a2) * ph0 + sqr(1 - a1 + a2) * ph1 - 4 * a2 * ph2;
+    bb2 = (hm * am - bb0 * ph0 - bb1 * ph1) / ph2;
+    ww = 0.5 * (sqrt(bb0) + sqrt(bb1));
+    b0 = 0.5 * (ww + sqrt(max(0, ww * ww + bb2)));
+    b1 = 0.5 * (sqrt(bb0) - sqrt(bb1));
+    b2 = -bb2 / (4 * b0);
+  );
+);
+// The same for a shelf or bell, which the method fits well only when the exactly mapped roots are the
+// less damped ones (a shelf's cut, a bell's boost). When the zeros are the less damped ones, the inverse
+// is designed instead and flipped: a cut is the exact inverse of the boost by the same amount.
+function bq_design_eq(n0, n1, n2, d0, d1, d2, f0) instance(b0, b1, b2, a1, a2) local(t, u, v) (
+  n1 * d2 < d1 * n2 ? (
+    this.bq_design(d0, d1, d2, n0, n1, n2, f0);
+    t = 1 / b0; u = b1; v = b2;
+    b0 = t; b1 = a1 * t; b2 = a2 * t; a1 = u * t; a2 = v * t;
+  ) : (
+    this.bq_design(n0, n1, n2, d0, d1, d2, f0);
+  );
+);
+// ty: 1 high-pass 2nd order, 2 high-pass 1st order, 3 low shelf, 4 high shelf, 5 bell, 8 low-pass 1st
+// order. Frequency and Q glide in log steps and gain in dB, through two one-pole stages of 10 ms so a
+// glide starts gently; the design follows every 16 samples, and the coefficients in use ramp to it
+// sample by sample. A shelf or bell at 0 dB is skipped; it keeps its last inputs, so when it comes back
+// on it continues as if it had been running flat.
+function band_target(t, f, g, q) instance(ty, lf_t, g_t, q_t, mv) (
+  ty = t; lf_t = log(f); g_t = g; q_t = log(q); mv = 1;
+);
+function band_design() instance(ty, lf_s, g_s, q_s) local(f, q, a, k) (
+  f = exp(lf_s); q = exp(q_s);
+  ty <= 7 ? f = min(f, 0.45 * srate);
+  a = exp(g_s * db20 * 0.5);  // amplitude ^ 0.5
+  k = a * a;
+  ty === 1 ? this.bq_design(0, 0, 1, 1, 1 / q, 1, f) :
+  ty === 2 ? this.bq_design(0, 1, 0, 1, 1, 0, f) :
+  ty === 3 ? this.bq_design_eq(k, a * sqrt(a) / q, a, 1, sqrt(a) / q, a, f) :
+  ty === 4 ? this.bq_design_eq(a, a * sqrt(a) / q, k, a, sqrt(a) / q, 1, f) :
+  ty === 5 ? this.bq_design_eq(1, a / q, 1, 1, 1 / (a * q), 1, f) :
+  this.bq_design(1, 0, 0, 1, 1, 0, f);
+);
+function band_clear() instance(lx1, lx2, ly1, ly2, rx1, rx2, ry1, ry2) (
+  lx1 = lx2 = ly1 = ly2 = rx1 = rx2 = ry1 = ry2 = 0;
+);
+function band_step() instance(ty, lf_t, g_t, q_t, lf_m, g_m, q_m, lf_s, g_s, q_s, mv, on,
+  b0, b1, b2, a1, a2, rb0, rb1, rb2, ra1, ra2, db0, db1, db2, da1, da2, rn, lx1, lx2, ly1, ly2, rx1, rx2, ry1, ry2) (
+  mv ? (
+    lf_m += (lf_t - lf_m) * c_blk; g_m += (g_t - g_m) * c_blk; q_m += (q_t - q_m) * c_blk;
+    lf_s += (lf_m - lf_s) * c_blk; g_s += (g_m - g_s) * c_blk; q_s += (q_m - q_s) * c_blk;
+    abs(lf_t - lf_s) < 0.001 && abs(g_t - g_s) < 0.001 && abs(q_t - q_s) < 0.001 &&
+    abs(lf_t - lf_m) < 0.001 && abs(g_t - g_m) < 0.001 && abs(q_t - q_m) < 0.001 ? (
+      lf_m = lf_s = lf_t; g_m = g_s = g_t; q_m = q_s = q_t; mv = 0;
+    );
+    ty >= 3 && ty <= 5 && g_s === 0 ? (
+      on = 0; rn = 0;
+    ) : (
+      this.band_design();
+      on ? (
+        db0 = (b0 - rb0) * 0.0625; db1 = (b1 - rb1) * 0.0625; db2 = (b2 - rb2) * 0.0625;
+        da1 = (a1 - ra1) * 0.0625; da2 = (a2 - ra2) * 0.0625; rn = 16;
+      ) : (
+        // a band coming on starts at its first design, still within a hair of flat
+        on = 1; rb0 = b0; rb1 = b1; rb2 = b2; ra1 = a1; ra2 = a2; rn = 0;
+        ly1 = lx1; ly2 = lx2; ry1 = rx1; ry2 = rx2;
+      );
+    );
+  );
+);
+// jump to the target, for a fresh start
+function band_snap() instance(lf_t, g_t, q_t, lf_m, g_m, q_m, lf_s, g_s, q_s, mv,
+  b0, b1, b2, a1, a2, rb0, rb1, rb2, ra1, ra2, rn) (
+  lf_m = lf_s = lf_t; g_m = g_s = g_t; q_m = q_s = q_t; mv = 1;
+  this.band_clear(); this.band_step();
+  rb0 = b0; rb1 = b1; rb2 = b2; ra1 = a1; ra2 = a2; rn = 0;
+);
+function band_run() instance(on, rb0, rb1, rb2, ra1, ra2, db0, db1, db2, da1, da2, rn,
+  lx1, lx2, ly1, ly2, rx1, rx2, ry1, ry2) local(y) (
+  on ? (
+    rn > 0 ? ( rb0 += db0; rb1 += db1; rb2 += db2; ra1 += da1; ra2 += da2; rn -= 1; );
+    y = rb0 * xl + rb1 * lx1 + rb2 * lx2 - ra1 * ly1 - ra2 * ly2; lx2 = lx1; lx1 = xl; ly2 = ly1; ly1 = y; xl = y;
+    y = rb0 * xr + rb1 * rx1 + rb2 * rx2 - ra1 * ry1 - ra2 * ry2; rx2 = rx1; rx1 = xr; ry2 = ry1; ry1 = y; xr = y;
+  ) : (
+    lx2 = lx1; lx1 = xl; rx2 = rx1; rx1 = xr;
+  );
+);
+
+// ---- saturation: one sample of the output stage at twice the sample rate. The amplifier is a cubic
+// soft clipper with a bias, which gives 2nd and 3rd harmonics that grow with level; its DC is blocked at
+// 5 Hz. The transformer's output is its input minus the drop across the source resistance from the
+// core's magnetising current, which grows with the cube of the core flux and then, once the core
+// saturates, in step with it, so loud low notes gain 3rd harmonics. The flux is the integral of the
+// output (leaking below 5 Hz).
+function amp_iron(v) instance(hx, hy, phi, y) local(a, u) (
+  a = v * am_k + am_d;
+  a = a >= 1 ? 2 / 3 : a <= -1 ? -2 / 3 : a - a * a * a / 3;
+  a = (a - am_c) * am_n;
+  hy = a - hx + st_dcr * hy; hx = a;
+  phi = tr_r * phi + tr_g * y;
+  u = phi * tr_u;
+  y = hy - tr_k * u * u * u / (1 + u * u);
+);
+// 2x oversampling: up through a half-band filter (two all-pass chains, one per output sample: p and q),
+// and down through the same chains crossed over, so a linear stage in between leaves an all-pass
+function hb_up(w) instance(u0, u1, u2, u3, u4, u5, v0, v1, v2, v3, v4, v5, p, q) local(t) (
+  p = (w - v0) * os0 + u0; u0 = w; v0 = p;
+  t = p; p = (t - v2) * os2 + u2; u2 = t; v2 = p;
+  t = p; p = (t - v4) * os4 + u4; u4 = t; v4 = p;
+  q = (w - v1) * os1 + u1; u1 = w; v1 = q;
+  t = q; q = (t - v3) * os3 + u3; u3 = t; v3 = q;
+  t = q; q = (t - v5) * os5 + u5; u5 = t; v5 = q;
+);
+function hb_dn() instance(d0, d1, d2, d3, d4, d5, e0, e1, e2, e3, e4, e5, p, q) local(t) (
+  t = q; q = (t - e0) * os0 + d0; d0 = t; e0 = q;
+  t = q; q = (t - e2) * os2 + d2; d2 = t; e2 = q;
+  t = q; q = (t - e4) * os4 + d4; d4 = t; e4 = q;
+  t = p; p = (t - e1) * os1 + d1; d1 = t; e1 = p;
+  t = p; p = (t - e3) * os3 + d3; d3 = t; e3 = p;
+  t = p; p = (t - e5) * os5 + d5; d5 = t; e5 = p;
+  0.5 * (p + q);
+);
+function hb_clear() instance(u0, u1, u2, u3, u4, u5, v0, v1, v2, v3, v4, v5,
+  d0, d1, d2, d3, d4, d5, e0, e1, e2, e3, e4, e5) (
+  u0 = u1 = u2 = u3 = u4 = u5 = v0 = v1 = v2 = v3 = v4 = v5 = 0;
+  d0 = d1 = d2 = d3 = d4 = d5 = e0 = e1 = e2 = e3 = e4 = e5 = 0;
+);
+// what the up and down chains do to a signal they don't change: the same all-pass at the sample rate,
+// for the dry side of the saturation mix
+function hb_lin(w) instance(f0, f1, f2, f3, f4, f5, g0, g1, g2, g3, g4, g5) local(p, t) (
+  p = (w - g0) * os0 + f0; f0 = w; g0 = p;
+  t = p; p = (t - g2) * os2 + f2; f2 = t; g2 = p;
+  t = p; p = (t - g4) * os4 + f4; f4 = t; g4 = p;
+  t = p; p = (t - g1) * os1 + f1; f1 = t; g1 = p;
+  t = p; p = (t - g3) * os3 + f3; f3 = t; g3 = p;
+  t = p; p = (t - g5) * os5 + f5; f5 = t; g5 = p;
+);
+function hb_lin_clear() instance(f0, f1, f2, f3, f4, f5, g0, g1, g2, g3, g4, g5) (
+  f0 = f1 = f2 = f3 = f4 = f5 = g0 = g1 = g2 = g3 = g4 = g5 = 0;
+);
+// one channel: drive in, up, amplifier and transformer, down, drive out
+function stage(x) instance(p, q) (
+  this.hb_up(x * dg);
+  p = this.n.amp_iron(p);
+  q = this.n.amp_iron(q);
+  this.hb_dn() * idg;
+);
+function stage_clear() (
+  this.hb_clear();
+  this.n.hx = this.n.hy = this.n.phi = this.n.y = 0;
+);
+// each style: amplifier gain and bias, the core flux where the transformer saturates (fs), the low cut of
+// the fully saturated core (ff, Hz), and the bandwidth
+function style_set(st) local(d, fs, ff) (
+  st === 0 ? (
+    am_k = 0.25; d = 0.02; fs = 3; ff = 60; st_bw.band_target(8, 80000, 0, 1);  // Console: more iron, mostly odd
+  ) : (
+    am_k = 0.2; d = 0.15; fs = 5; ff = 40; st_bw.band_target(8, 45000, 0, 1);   // Tube: mostly 2nd harmonic
+  );
+  am_d = d; am_c = d - d * d * d / 3; am_n = 1 / (am_k * (1 - d * d));
+  tr_u = 1 / fs; tr_k = fs * ff / 20;
+  st_bw.band_snap();
+);
+
+// ---- presence and air. The two bands of one channel: what each would add at 0 dB of boost per unit of
+// gain. Presence is a band-pass with unity gain at 5 kHz; Air is HP + BP/2 at 12 kHz, which added to the
+// input makes a shelf with no dip.
+function ai_bands(x) instance(bp, ua) (
+  this.p.svf(x); bp = this.p.k * this.p.v1;
+  this.a.svf(x); ua = x - 0.5 * this.a.k * this.a.v1 - this.a.v2;
+);
+function ai_bands_clear() ( this.p.svf_clear(); this.a.svf_clear(); );
+// Weight of a band's boost, 0 to 1, from its peak power e: full while the band is at or under its
+// typical level, none from 12 dB above it. The typical level follows the band's level in dB, rising over
+// 0.3 s and falling over 1.5 s, and holds through gaps more than 30 dB under it.
+function ai_weight(e) instance(ref, w) local(lv, r, t) (
+  lv = k10 * log(e + tiny);
+  ref < -999 ? (
+    lv > -90 ? ref = lv;
+  ) : lv > ref - 30 ? (
+    ref += (lv - ref) * (lv > ref ? ai_crup : ai_crdn);
+  );
+  r = (lv - ref) / 12;
+  t = r <= 0 ? 1 : r >= 1 ? 0 : 1 - r * r * (3 - 2 * r);
+  w += (t - w) * (t < w ? ai_cwdn : ai_cwup);
+);
+function ai_weight_clear() instance(ref, w) ( ref = -1000; w = 0; );
+function ai_reset() (
+  ai_l.ai_bands_clear(); ai_r.ai_bands_clear();
+  ai_dp.ai_weight_clear(); ai_da.ai_weight_clear();
+  ai_s1.svf_clear(); ai_s2.svf_clear(); ai_sv.svf_clear();
+  ai_ep = ai_ea = ai_es = ai_ev = ai_el = ai_sib = 0;
+);
+
+// ---- pitch correction: the BP Live Tune engine, correcting to the nearest note of a root and scale.
+// Detector: the mono input, low-passed at 3 kHz and decimated to about 12 kHz; every ~2 ms a YIN
+// difference function over the newest 1.25 periods finds the period, which is refined at the full rate.
+// Pitch marks: each one waveform period after the last, at the lag that best matches the two periods.
+// Synthesis (TD-PSOLA): Hann grains centred on the marks, laid out at the target period and read through
+// a 32-tap windowed sinc; unvoiced input is read continuously at the same delay. When the voicing changes
+// or the grain length jumps, the old grains fade by their own windows and the new ones by the rest.
+// Correction: a one-pole glide whose half-time is the correction time, reset at each new note; the
+// pitch jump of a note change glides out over 2 ms. The latency is 0.75 periods of the lowest pitch of
+// the range plus the interpolator's half length.
+function tu_i0(x) local(sum, term, y, k) (
+  sum = 1; term = 1; y = x * x / 4; k = 1;
+  loop(24, term *= y / (k * k); sum += term; k += 1; );  // later terms are under the sum's last bit
+  sum;
+);
+// tu_tab[ph][k]: windowed sinc (Kaiser, beta 6) for the fraction ph / 1024, cut off at 0.9 of Nyquist,
+// each row normalized to 1. Tap k reads sample floor(pos) - 15 + k.
+function tu_table() local(ph, k, xx, i0b, row, sum, h, fr) (
+  i0b = tu_i0(6);
+  ph = 0;
+  loop(1025,
+    fr = ph / 1024;
+    k = 0;
+    loop(32,
+      xx = k - 15 - fr;
+      tu_mdf[k] = tu_i0(6 * sqrt(max(0, 1 - (xx / 16) * (xx / 16)))) / i0b;
+      k += 1;
+    );
+    row = tu_tab + ph * 32;
+    sum = 0; k = 0;
+    loop(32,
+      xx = k - 15 - fr;
+      h = xx === 0 ? 0.9 : sin($pi * 0.9 * xx) / ($pi * xx);
+      row[k] = h * tu_mdf[k]; sum += row[k];
+      k += 1;
+    );
+    k = 0; loop(32, row[k] /= sum; k += 1; );
+    ph += 1;
+  );
+);
+// the next voiced grain, from the period and shift it is made with: longer grains keep more of the
+// formant ringing of short periods, unless the pitch shifts
+function tu_vparams() local(u1, u2, wk) (
+  tu_vr = 2 ^ (tu_ssh / 12);
+  u1 = min(max((0.004 * srate - tu_sp) / (0.0015 * srate), 0), 1);
+  u2 = min(max(1 - (abs(tu_ssh) - 0.5), 0), 1);
+  wk = 1 + 0.5 * u1 * u2;
+  tu_vh = wk * tu_sp; tu_vps = tu_sp / tu_vr;
+  tu_vg = sqrt(1 / tu_vr) / wk;  // overlap of wk: coherent; the rest of the density: power
+  tu_vc = tu_vps / tu_vh;
+);
+function tu_reset() (
+  memset(tu_rl, 0, 6 * 65536 + 2 * 4096 + 1024);
+  memset(tu_mkb, 0, 64);
+  memset(tu_grs, 0, 8 * 24);
+  tu_n = 0; tu_wd = 0; tu_stu = 0;
+  tu_z1 = tu_z2 = tu_z3 = tu_z4 = tu_z5 = tu_z6 = 0;
+  tu_voiced = 0; tu_wasv = 0; tu_per = tu_puv; tu_taup = 0; tu_uvc = 0; tu_hold = 0; tu_cand = 0;
+  tu_nmk = 0; tu_mkl = 0; tu_mkv = 0;
+  tu_corr = 0; tu_age = 0; tu_vph = 0; tu_vd = s_tvdep; tu_tgt = -1000; tu_shift = 0; tu_gl1 = tu_gl2 = 0; tu_pcp = 0;
+  tu_snext = -1000000000; tu_delta = 0; tu_nold = 0; tu_rgm = 0; tu_hl = 1; tu_sp = tu_puv; tu_ssh = 0;
+  tu_vparams();
+);
+// settings of the pitch range, then a clean start
+function tu_setup() local(kb, q, nrm) (
+  tu_rng = s_trange;
+  tu_fmin = tu_rng === 0 ? 130 : tu_rng === 1 ? 80 : tu_rng === 2 ? 55 : tu_rng === 3 ? 50 : 30;
+  tu_fmax = tu_rng === 0 ? 1400 : tu_rng === 1 ? 1000 : tu_rng === 2 ? 600 : tu_rng === 3 ? 2000 : 400;
+  tu_dec = max(1, floor(srate / 12000 + 0.5)); tu_fsd = srate / tu_dec;
+  tu_hopd = max(1, floor(0.002 * tu_fsd + 0.5)); tu_hop = tu_hopd / tu_fsd;
+  tu_cvd = 1 - exp(-tu_hop / 0.05);  // vibrato depth glide, 50 ms
+  tu_tmin = max(2, floor(tu_fsd / tu_fmax)); tu_tmax = ceil(tu_fsd / tu_fmin) + 1;
+  tu_lat = ceil(0.75 * srate / tu_fmin) + 17;
+  tu_puv = floor(0.004 * srate + 0.5);
+  tu_stspan = 2 * tu_lat + 4 * ceil(srate / tu_fmin) + 64;
+  tu_gdec = exp(-500 / srate);  // note-change glide: two one-poles of 2 ms
+  // 6th-order Butterworth low-pass at 3 kHz for the detector: 3 biquads, bilinear with prewarp
+  kb = tan($pi * 3000 / srate);
+  q = 1 / (2 * cos($pi / 12)); nrm = 1 / (1 + kb / q + kb * kb);
+  tu_b1b0 = kb * kb * nrm; tu_b1b1 = 2 * tu_b1b0; tu_b1a1 = 2 * (kb * kb - 1) * nrm; tu_b1a2 = (1 - kb / q + kb * kb) * nrm;
+  q = 1 / (2 * cos(3 * $pi / 12)); nrm = 1 / (1 + kb / q + kb * kb);
+  tu_b2b0 = kb * kb * nrm; tu_b2b1 = 2 * tu_b2b0; tu_b2a1 = 2 * (kb * kb - 1) * nrm; tu_b2a2 = (1 - kb / q + kb * kb) * nrm;
+  q = 1 / (2 * cos(5 * $pi / 12)); nrm = 1 / (1 + kb / q + kb * kb);
+  tu_b3b0 = kb * kb * nrm; tu_b3b1 = 2 * tu_b3b0; tu_b3a1 = 2 * (kb * kb - 1) * nrm; tu_b3a2 = (1 - kb / q + kb * kb) * nrm;
+  tu_reset();
+);
+// The mark nearest to target, not after limit: one of the stored marks, or the mark grid continued a
+// period at a time past the newest mark or before the oldest one.
+function tu_nearest(target, limit) local(best, bd, m, q, mk, k, mo) (
+  best = limit; bd = 10 ^ 300; m = min(tu_nmk, 32);
+  q = 0;
+  loop(m,
+    mk = tu_mkb[(tu_nmk - 1 - q) & 31];
+    (mk <= limit && abs(mk - target) < bd) ? ( bd = abs(mk - target); best = mk; );
+    q += 1;
+  );
+  k = max(1, floor((target - tu_mkl) / tu_sp + 0.5));
+  mk = tu_mkl + k * tu_sp;
+  mk > limit ? mk = tu_mkl + floor((limit - tu_mkl) / tu_sp) * tu_sp;
+  (mk > tu_mkl && abs(mk - target) < bd) ? ( bd = abs(mk - target); best = mk; );
+  mo = tu_mkb[(tu_nmk - m) & 31];
+  k = max(1, floor((mo - target) / tu_sp + 0.5));
+  mk = mo - k * tu_sp;
+  (mk <= limit && abs(mk - target) < bd) ? ( bd = abs(mk - target); best = mk; );
+  best;
+);
+// one decimated sample v; every hop, the period, the voicing and the correction
+function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, going, t2, tp, lo, hi, nb,
+  ap, vnow, y0, y1, y2, den, fr, p0, wf, r0, bf, e0f, q, bq, m, bt, bd, tchg, bn, oo, nn, ct, rs, alpha, dlt, uh, cv) (
+  wdi = tu_wd & 4095;
+  tu_rdb[wdi] = v; tu_rdb[wdi + 4096] = v;
+  tu_wd += 1;
+  tu_wd % tu_hopd === 0 && tu_wd > 2 * tu_tmax + 2 ? (
+    tu_voiced === 1 ? (
+      wy = min(max(ceil(1.25 * tu_taup / tu_dec), 2 * tu_tmin), tu_tmax);
+    ) : (
+      wy = max(2 * tu_tmin, floor((tu_tmax + 1) / 2));
+    );
+    // windows end at the newest sample: the current one is tu_rdb[by .. by + wy - 1], lag tau starts at by - tau
+    by = ((tu_wd - wy - tu_tmax) & 4095) + tu_tmax;
+    e0 = mem_multiply_sum(tu_rdb + by, tu_rdb + by, wy);
+    et = e0; cum = 0; tau = 1;
+    loop(tu_tmax,
+      x0 = tu_rdb[by - tau]; x1 = tu_rdb[by - tau + wy];
+      et = et + x0 * x0 - x1 * x1;
+      dv = e0 + et - 2 * mem_multiply_sum(tu_rdb + by, tu_rdb + by - tau, wy);
+      dv < 0 ? dv = 0;
+      tu_ddb[tau] = dv;
+      cum += dv;
+      tu_dnb[tau] = cum > 0 ? dv * tau / cum : 1;
+      tau += 1;
+    );
+    best = -1; tau = tu_tmin;
+    while (best < 0 && tau < tu_tmax) (
+      tu_dnb[tau] < 0.15 ? (
+        best = tau;
+        while (best + 1 < tu_tmax && tu_dnb[best + 1] < tu_dnb[best]) ( best += 1; );
+      );
+      tau += 1;
+    );
+    best < 0 ? (
+      best = tu_tmin; tau = tu_tmin;
+      loop(tu_tmax - tu_tmin, tu_dnb[tau] < tu_dnb[best] ? best = tau; tau += 1; );
+    );
+    // octave-up guard: a clearly deeper dip at twice the period means best was half the period
+    going = 1;
+    while (going && 2 * best + 2 < tu_tmax) (
+      t2 = 2 * best - 2; tau = 2 * best - 1;
+      loop(4, tu_dnb[tau] < tu_dnb[t2] ? t2 = tau; tau += 1; );
+      tu_dnb[t2] < tu_dnb[best] - 0.05 ? ( best = t2; ) : ( going = 0; );
+    );
+    // continuity: keep the previous period if it is nearly as good
+    tu_voiced === 1 ? (
+      tp = tu_taup / tu_dec;
+      best > 1.4 * tp || best < tp / 1.4 ? (
+        lo = max(tu_tmin, floor(tp / 1.15)); hi = min(tu_tmax - 1, ceil(tp * 1.15));
+        nb = lo; tau = lo;
+        loop(hi - lo + 1, tu_dnb[tau] < tu_dnb[nb] ? nb = tau; tau += 1; );
+        tu_dnb[nb] < tu_dnb[best] + 0.1 ? best = nb;
+      );
+    );
+    ap = tu_dnb[best];
+    vnow = (ap < (tu_voiced === 1 ? 0.3 : 0.2) && e0 > wy * 0.000001) ? 1 : 0;
+    // a voiced passage starts when two frames in a row agree on the period
+    tu_voiced === 0 ? (
+      vnow === 1 && !(tu_cand > 0 && abs(best - tu_cand) < 0.15 * tu_cand) ? vnow = 0;
+      tu_cand = (ap < 0.2 && e0 > wy * 0.000001) ? best : 0;
+    );
+    // and needs 3 unvoiced frames in a row to end; meanwhile it keeps its period
+    vnow === 0 && tu_voiced === 1 ? (
+      tu_uvc += 1;
+      tu_uvc < 3 ? vnow = 2;
+    ) : (
+      tu_uvc = 0;
+    );
+    vnow === 1 ? (
+      y0 = tu_ddb[best - 1]; y1 = tu_ddb[best]; y2 = tu_ddb[best + 1];
+      den = y0 - 2 * y1 + y2;
+      fr = den > 0 ? 0.5 * (y0 - y2) / den : 0;
+      fr = min(max(fr, -1), 1);
+      p0 = (best + fr) * tu_dec;
+      // refine at the full rate on the low-passed signal: d at lags r0-3 .. r0+3, parabola at the minimum
+      wf = wy * tu_dec;
+      r0 = floor(p0 + 0.5);
+      bf = ((tu_n - wf + 1 - r0 - 4) & 65535) + r0 + 4;
+      e0f = mem_multiply_sum(tu_rp + bf, tu_rp + bf, wf);
+      q = 0;
+      loop(7,
+        tau = r0 - 3 + q;
+        tu_df7[q] = e0f + mem_multiply_sum(tu_rp + bf - tau, tu_rp + bf - tau, wf) - 2 * mem_multiply_sum(tu_rp + bf, tu_rp + bf - tau, wf);
+        q += 1;
+      );
+      bq = 1; q = 2;
+      loop(4, tu_df7[q] < tu_df7[bq] ? bq = q; q += 1; );
+      den = tu_df7[bq - 1] - 2 * tu_df7[bq] + tu_df7[bq + 1];
+      fr = den > 0 ? 0.5 * (tu_df7[bq - 1] - tu_df7[bq + 1]) / den : 0;
+      fr = min(max(fr, -1), 1);
+      tu_per = r0 - 3 + bq + fr;
+      tu_taup = tu_per;
+    );
+    vnow === 2 ? (
+      vnow = 1; tu_hold = 1;  // held: period and correction keep their last values
+    ) : (
+      tu_hold = 0;
+    );
+    tu_voiced = vnow;
+
+    // correction: the nearest note of the scale, with a little hysteresis; a new note's correction starts
+    // from the sung pitch
+    tu_voiced === 1 && tu_hold === 0 ? (
+      m = 69 + 12 * log(srate / tu_per / s_tref) / log(2);
+      tu_wasv === 0 ? ( tu_corr = 0; tu_age = 0; tu_vph = 0; tu_tgt = -1000; tu_gl1 = tu_gl2 = 0; tu_pcp = 0; );
+      bt = -1000; bd = 1000000000; tchg = 0;
+      bn = floor(m + 0.5);
+      oo = -12;
+      loop(25,
+        nn = bn + oo;
+        (nn >= 0 && nn < 128 && tu_allow[nn - 12 * floor(nn / 12)] === 1 && abs(nn - m) < bd) ? ( bd = abs(nn - m); bt = nn; );
+        oo += 1;
+      );
+      bt > -1000 ? (
+        tu_tgt > -1000 && bt !== tu_tgt && abs(m - tu_tgt) < bd + 0.06 ? (
+          0;  // keep the current target
+        ) : (
+          bt !== tu_tgt ? ( tu_tgt > -1000 ? tchg = 1; tu_age = 0; tu_corr = 0; );
+          tu_tgt = bt;
+        );
+        ct = tu_tgt - m;
+      ) : (
+        ct = 0;
+      );
+      rs = s_ttime / 1000;
+      alpha = rs > 0 ? 1 - 2 ^ (-tu_hop / rs) : 1;
+      tu_corr += alpha * (ct - tu_corr);
+      // added vibrato: fades in over 0.3 s once the note has lasted the vibrato delay; its depth glides
+      cv = 0;
+      tu_vd !== s_tvdep ? ( tu_vd += (s_tvdep - tu_vd) * tu_cvd; abs(s_tvdep - tu_vd) < 0.01 ? tu_vd = s_tvdep; );
+      tu_vd > 0 ? (
+        uh = min(max((tu_age - s_tvdel / 1000) / 0.3, 0), 1);
+        cv = tu_vd / 100 * sin(2 * $pi * tu_vph) * uh;
+        tu_vph += s_tvrate * tu_hop;
+        tu_vph -= floor(tu_vph);
+      );
+      // the jump of a target change glides out, so the output pitch stays continuous
+      tchg ? ( dlt = tu_pcp - (tu_corr + cv); tu_gl1 += dlt; tu_gl2 += dlt; );
+      tu_pcp = tu_corr + cv;
+      tu_shift = tu_corr + cv;
+      tu_age += tu_hop;
+      tu_wasv = 1;
+    ) : tu_voiced === 0 ? (
+      tu_shift = 0;
+      tu_wasv = 0;
+      tu_per = tu_puv;
+    );
+  );
+);
+function tu_marks() local(lo, hi, bi, bv, ni, nv, i, xs, pol, pk, y0, y1, y2, den, fr, r0, km, hb, ea, q, tau, qb) (
+  tu_voiced === 1 ? (
+    tu_mkv === 0 ? (
+      tu_n - 1.3 * tu_per > 0 ? (
+        lo = ceil(tu_n - 1.2 * tu_per); hi = floor(tu_n - 0.2 * tu_per);
+        bi = lo; bv = -1000000000; ni = lo; nv = 1000000000; i = lo;
+        loop(hi - lo + 1,
+          xs = tu_rp[i & 65535];
+          xs > bv ? ( bv = xs; bi = i; );
+          xs < nv ? ( nv = xs; ni = i; );
+          i += 1;
+        );
+        // the first mark sits on the larger peak of either polarity
+        pol = bv >= -nv ? 1 : -1;
+        pk = pol > 0 ? bi : ni;
+        y0 = tu_rp[(pk - 1) & 65535] * pol; y1 = tu_rp[pk & 65535] * pol; y2 = tu_rp[(pk + 1) & 65535] * pol;
+        den = y0 - 2 * y1 + y2;
+        fr = den < 0 ? 0.5 * (y0 - y2) / den : 0;
+        tu_mkl = pk + min(max(fr, -0.5), 0.5);
+        tu_mkb[0] = tu_mkl; tu_nmk = 1;
+        tu_mkv = 1;
+      );
+    ) : (
+      // the next mark is one waveform period on: the lag that best matches this period with the next
+      r0 = floor(tu_per + 0.5);
+      km = max(3, ceil(0.03 * tu_per));
+      tu_n >= tu_mkl + floor(r0 / 2) + r0 + km + 2 ? (
+        hb = (floor(tu_mkl + 0.5) - floor(r0 / 2)) & 65535;
+        ea = mem_multiply_sum(tu_rp + hb, tu_rp + hb, r0);
+        q = 0;
+        loop(2 * km + 1,
+          tau = r0 - km + q;
+          tu_mdf[q] = ea + mem_multiply_sum(tu_rp + hb + tau, tu_rp + hb + tau, r0) - 2 * mem_multiply_sum(tu_rp + hb, tu_rp + hb + tau, r0);
+          q += 1;
+        );
+        qb = 0; q = 1;
+        loop(2 * km, tu_mdf[q] < tu_mdf[qb] ? qb = q; q += 1; );
+        fr = 0;
+        qb > 0 && qb < 2 * km ? (
+          den = tu_mdf[qb - 1] - 2 * tu_mdf[qb] + tu_mdf[qb + 1];
+          fr = den > 0 ? 0.5 * (tu_mdf[qb - 1] - tu_mdf[qb + 1]) / den : 0;
+          fr = min(max(fr, -1), 1);
+        );
+        tu_mkl += r0 - km + qb + fr;
+        tu_mkb[tu_nmk & 31] = tu_mkl; tu_nmk += 1;
+      );
+    );
+  ) : (
+    tu_mkv = 0;
+  );
+);
+// Grains belong to a regime: voiced (pitch-synchronous) or unvoiced (continuous reads). When the regime
+// changes, or the grain length jumps, the grains so far become "old" and the new ones fade in by 1 - (the
+// normalized weight of the old ones), so the two always sum to one. The first new grain keeps the old
+// read delay, so old and new content line up.
+function tu_synth() local(shg, want, going, rg, gh, gps, gg, gc, xf, bound, q, s, ga, slot) (
+  tu_t = tu_n - tu_lat;
+  shg = tu_shift + tu_gl2;
+  tu_voiced === 1 && tu_mkv === 1 && (tu_sp !== tu_per || tu_ssh !== shg) ? (
+    tu_sp = tu_per; tu_ssh = shg;
+    tu_vparams();
+  );
+  tu_gl1 !== 0 || tu_gl2 !== 0 ? (
+    tu_gl1 *= tu_gdec; tu_gl2 = tu_gdec * tu_gl2 + (1 - tu_gdec) * tu_gl1;
+    abs(tu_gl1) < 0.0001 && abs(tu_gl2) < 0.0001 ? ( tu_gl1 = 0; tu_gl2 = 0; );
+  );
+  want = tu_voiced === 1 && tu_mkv === 1;
+  going = 1;
+  while (going) (
+    rg = tu_nold === 0 ? want : tu_rgm;
+    rg ? (
+      gh = tu_vh; gps = tu_vps; gg = tu_vg; gc = tu_vc;
+    ) : (
+      gh = tu_puv; gps = tu_puv; gg = 1; gc = 1;
+    );
+    tu_snext < -100000000 ? ( tu_snext = tu_t + gh; tu_rgm = rg; tu_hl = gh; );
+    xf = tu_nold === 0 && (rg !== tu_rgm || abs(gh - tu_hl) > 0.3 * min(gh, tu_hl));
+    !xf && tu_t < tu_snext - gh ? (
+      going = 0;
+    ) : (
+      bound = tu_lat - 17;
+      xf ? (
+        q = 0;
+        loop(24, tu_gron[q] ? ( tu_grold[q] = 1; tu_nold += 1; ); q += 1; );
+        tu_rgm = rg;
+        tu_delta = max(tu_delta, -bound);
+        rg ? (
+          ga = tu_nearest(tu_t + 0.5 * gps - tu_delta, 10 ^ 300);
+          s = ga + tu_delta;
+        ) : (
+          s = tu_t + 0.5 * gh;
+          ga = s - tu_delta;
+        );
+      ) : (
+        s = tu_snext;
+        rg ? (
+          ga = tu_nearest(s, s + bound);
+        ) : (
+          ga = s - tu_delta;
+          ga - s > bound ? ga = s + bound;
+        );
+      );
+      tu_delta = s - ga;
+      slot = -1; q = 0;
+      while (slot < 0 && q < 24) ( tu_gron[q] === 0 ? slot = q; q += 1; );
+      slot >= 0 ? (
+        tu_gron[slot] = 1; tu_grold[slot] = 0; tu_grs[slot] = s; tu_gra[slot] = ga; tu_grh[slot] = gh;
+        tu_grg[slot] = gg; tu_grc[slot] = gc;
+        // left half: flat for the first grain of a regime (the fade comes from the old grains); a
+        // grain whose left edge has passed (its length grew) rises over the time left, from zero
+        tu_grhl[slot] = xf ? 0 : min(gh, s - tu_t + 1);
+      );
+      tu_snext = s + gps; tu_hl = gh;
+    );
+  );
+);
+// the sum of the grains, into xl and xr
+function tu_output() local(ol, orr, nl, nr, sold, stereo, q, dt, wr, pos, ip, kr, st0, sl, sr, wgt, fade) (
+  ol = orr = nl = nr = sold = 0;
+  stereo = tu_n < tu_stu;
+  q = 0;
+  loop(24,
+    tu_gron[q] ? (
+      dt = tu_t - tu_grs[q];
+      dt >= tu_grh[q] ? (
+        tu_gron[q] = 0;
+        tu_grold[q] ? tu_nold -= 1;
+      ) : (
+        dt >= 0 ? (
+          wr = 0.5 + 0.5 * cos($pi * dt / tu_grh[q]);
+        ) : tu_grhl[q] === 0 ? (
+          wr = 1;
+        ) : dt > -tu_grhl[q] ? (
+          wr = 0.5 + 0.5 * cos($pi * dt / tu_grhl[q]);
+        ) : (
+          wr = 0;
+        );
+        wr > 0 ? (
+          pos = tu_gra[q] + dt;
+          ip = floor(pos);
+          kr = tu_tab + floor((pos - ip) * 1024 + 0.5) * 32;
+          st0 = (ip - 15) & 65535;
+          sl = mem_multiply_sum(tu_rl + st0, kr, 32);
+          sr = stereo ? mem_multiply_sum(tu_rr + st0, kr, 32) : sl;
+          wgt = tu_grg[q] * wr;
+          tu_grold[q] ? (
+            ol += wgt * sl; orr += wgt * sr; sold += tu_grc[q] * wr;
+          ) : (
+            nl += wgt * sl; nr += wgt * sr;
+          );
+        );
+      );
+    );
+    q += 1;
+  );
+  fade = min(max(1 - sold, 0), 1);
+  xl = ol + fade * nl;
+  xr = orr + fade * nr;
+);
+// one sample of xl and xr through the engine
+function tu_run() local(wi, v, o) (
+  wi = tu_n & 65535;
+  tu_rl[wi] = xl; tu_rl[wi + 65536] = xl; tu_rr[wi] = xr; tu_rr[wi + 65536] = xr;
+  xl != xr ? tu_stu = tu_n + tu_stspan;  // channels within 0.00001 of each other read as one
+  v = 0.5 * (xl + xr);
+  o = tu_b1b0 * v + tu_z1; tu_z1 = tu_b1b1 * v - tu_b1a1 * o + tu_z2; tu_z2 = tu_b1b0 * v - tu_b1a2 * o; v = o;
+  o = tu_b2b0 * v + tu_z3; tu_z3 = tu_b2b1 * v - tu_b2a1 * o + tu_z4; tu_z4 = tu_b2b0 * v - tu_b2a2 * o; v = o;
+  o = tu_b3b0 * v + tu_z5; tu_z5 = tu_b3b1 * v - tu_b3a1 * o + tu_z6; tu_z6 = tu_b3b0 * v - tu_b3a2 * o; v = o;
+  tu_rp[wi] = v; tu_rp[wi + 65536] = v;
+  tu_n % tu_dec === tu_dec - 1 ? tu_detect(v);
+  tu_marks();
+  tu_synth();
+  tu_output();
+  tu_n += 1;
+);
+
+// ---- doubler voice: a delay drifting with two slow sines, read with 4-point cubic (Catmull-Rom)
+// interpolation. The delay reaches each tick's value by a straight line.
+function dv_init(base, f1, f2, ph) instance(b, w1, w2, p1, p2, d, dd) (
+  b = base * srate; w1 = 2 * $pi * f1 * 16 / srate; w2 = 2 * $pi * f2 * 16 / srate;
+  p1 = ph; p2 = 2 * ph; d = b + db_dep * (0.7 * sin(p1) + 0.3 * sin(p2)); dd = 0;
+);
+function dv_tick() instance(b, w1, w2, p1, p2, d, dd) (
+  p1 += w1; p1 > 2 * $pi ? p1 -= 2 * $pi;
+  p2 += w2; p2 > 2 * $pi ? p2 -= 2 * $pi;
+  dd = (b + db_dep * (0.7 * sin(p1) + 0.3 * sin(p2)) - d) * 0.0625;
+);
+function dv_read() instance(d, dd) local(t, m, q, y0, y1, y2, y3) (
+  t = d; d += dd;
+  m = floor(t); t -= m;
+  q = db_w - m;
+  y0 = db_b[(q + 1) & DBM]; y1 = db_b[q & DBM]; y2 = db_b[(q - 1) & DBM]; y3 = db_b[(q - 2) & DBM];
+  (((0.5 * (y3 - y0) + 1.5 * (y1 - y2)) * t + y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3) * t + 0.5 * (y2 - y0)) * t + y1;
+);
+// pan gains for the smoothed width, reached by straight lines over the next 16 samples (n > 0) or at once
+function db_pans(n) local(t, al, ar) (
+  t = 0.25 * $pi * (1 - db_ws);
+  al = cos(t); ar = sin(t);  // voice A on the left, voice B mirrored on the right
+  n ? (
+    db_dl = (al - db_al) * 0.0625; db_dr = (ar - db_ar) * 0.0625; db_pn = 16;
+  ) : (
+    db_al = al; db_ar = ar; db_pn = 0;
+  );
+);
+
+// ---- reverb: a plate or a hall. The send passes a pre-delay, the low and high cuts (12 dB/oct) and 4
+// series all-pass diffusers, then feeds 8 delay lines mixed by an 8 x 8 Hadamard matrix on every pass.
+// Each line is read with cubic interpolation while a slow sine moves it, then through
+// an all-pass of its own, which multiplies the echoes so the tail doesn't ring. Each line's gain sets the
+// decay time exactly, and a one-pole shelf makes the highs decay 2 (plate) or 3 (hall) times as fast.
+// Size scales the lines from half to twice their length, gliding over about a second.
+rseed = 20261211;
+function rnd01() ( rseed *= 16807; rseed -= floor(rseed / 2147483647) * 2147483647; rseed / 2147483647; );
+function df_init(k, ms, gg) instance(buf, n, g) ( buf = df_b + k * DFSZ; n = floor(ms * 0.001 * srate + 0.5); g = gg; );
+function df_run(v) instance(buf, n, g) local(d, u) (
+  d = buf[(rv_w - n) & DFM]; u = v + g * d; buf[rv_w & DFM] = u;
+  d - g * u;
+);
+function rl_clear() instance(lp, x, y) ( lp = x = y = 0; );
+// line k: length (ms, at size 50 %), its all-pass (ms) and its modulation rate (Hz)
+function rl_init(k, ms, apms, f) instance(buf, abuf, base, na, ph, w) (
+  buf = tl_b + k * TSZ; abuf = ap_b + k * APSZ;
+  base = ms * 0.001 * srate; na = floor(apms * 0.001 * srate + 0.5);
+  ph = 2 * $pi * rnd01(); w = 2 * $pi * f * 16 / srate;
+  this.rl_clear();
+);
+// read delay: the scaled length moved by the sine, reached by a straight line over the next 16 samples
+function rl_tick() instance(base, rd, drd, ph, w) (
+  ph += w; ph > 2 * $pi ? ph -= 2 * $pi;
+  drd = (base * rv_sz + rv_dep * sin(ph) - rd) * 0.0625;
+);
+function rl_snap() instance(base, rd, drd, ph) ( rd = base * rv_sz + rv_dep * sin(ph); drd = 0; );
+// decay gains for the loop through the line and its all-pass: n > 0 ramps to them over the next 16
+// samples, else they apply at once
+function rl_gain(n) instance(base, na, g, r, dg, dr) local(t, u) (
+  t = 10 ^ (-3 * (base * rv_sz + na) / (rv_dec * srate));
+  u = t ^ rv_hr;
+  n ? ( dg = (t - g) * 0.0625; dr = (u - r) * 0.0625; ) : ( g = t; r = u; dg = dr = 0; );
+);
+function rl_read() instance(buf, abuf, na, rd, drd, x) local(t, m, q, y0, y1, y2, y3, d, u) (
+  t = rd; rd += drd;
+  m = floor(t); t -= m;
+  q = rv_w - m;
+  y0 = buf[(q + 1) & TMSK]; y1 = buf[q & TMSK]; y2 = buf[(q - 1) & TMSK]; y3 = buf[(q - 2) & TMSK];
+  u = (((0.5 * (y3 - y0) + 1.5 * (y1 - y2)) * t + y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3) * t + 0.5 * (y2 - y0)) * t + y1;
+  d = abuf[(rv_w - na) & APM]; u += rv_apg * d; abuf[rv_w & APM] = u;
+  x = d - rv_apg * u;
+);
+function rl_damp() instance(x, y, lp, g, r, dg, dr) (
+  lp += rv_dc * (x - lp); y = g * (lp + r * (x - lp));
+  rv_gn > 0 ? ( g += dg; r += dr; );
+);
+function rl_write(v) instance(buf, y) ( buf[rv_w & TMSK] = 0.35355339 * y + v; );
+function rv_gains(n) (
+  rl0.rl_gain(n); rl1.rl_gain(n); rl2.rl_gain(n); rl3.rl_gain(n); rl4.rl_gain(n); rl5.rl_gain(n); rl6.rl_gain(n); rl7.rl_gain(n);
+  rv_gn = n ? 16 : 0;
+);
+function rv_snap() (
+  rl0.rl_snap(); rl1.rl_snap(); rl2.rl_snap(); rl3.rl_snap(); rl4.rl_snap(); rl5.rl_snap(); rl6.rl_snap(); rl7.rl_snap();
+  rv_gains(0);
+);
+function rv_settype(ty) (
+  rseed = 20261211;
+  ty === 0 ? (
+    // plate: dense from the first moment, bright
+    df0.df_init(0, 1.13, 0.75); df1.df_init(1, 1.71, 0.75); df2.df_init(2, 4.07, 0.625); df3.df_init(3, 5.93, 0.625);
+    rl0.rl_init(0, 27.7, 8.0, 0.31); rl1.rl_init(1, 40.6, 3.5, 0.43); rl2.rl_init(2, 55.9, 10.4, 0.53); rl3.rl_init(3, 32.3, 5.6, 0.67);
+    rl4.rl_init(4, 50.3, 11.9, 0.79); rl5.rl_init(5, 35.6, 4.7, 0.89); rl6.rl_init(6, 63.2, 9.2, 1.01); rl7.rl_init(7, 44.8, 6.6, 1.13);
+    rv_apg = 0.6; rv_dep = 0.0006 * srate; rv_dc = 1 - exp(-2 * $pi * min(9000, 0.45 * srate) / srate); rv_hr = 1; rv_ic = 0.39;
+  ) : (
+    // hall: builds up more slowly, longer lines, darker
+    df0.df_init(0, 2.21, 0.7); df1.df_init(1, 3.37, 0.7); df2.df_init(2, 7.53, 0.6); df3.df_init(3, 11.1, 0.6);
+    rl0.rl_init(0, 41.3, 9.1, 0.31); rl1.rl_init(1, 61.7, 4.1, 0.43); rl2.rl_init(2, 86.3, 11.9, 0.53); rl3.rl_init(3, 47.9, 6.7, 0.67);
+    rl4.rl_init(4, 77.9, 13.3, 0.79); rl5.rl_init(5, 54.1, 5.3, 0.89); rl6.rl_init(6, 97.1, 10.3, 1.01); rl7.rl_init(7, 69.3, 7.9, 1.13);
+    rv_apg = 0.55; rv_dep = 0.001 * srate; rv_dc = 1 - exp(-2 * $pi * 5000 / srate); rv_hr = 2; rv_ic = 0.48;
+  );
+  rv_snap();
+);
+function rv_filters() ( rv_lc.svf_set(exp(rv_lcs), 0.7071); rv_hc.svf_set(exp(rv_hcs), 0.7071); );
+function rv_clear() (
+  memset(rp_b, 0, RPSZ); memset(df_b, 0, 4 * DFSZ); memset(ap_b, 0, 8 * APSZ); memset(tl_b, 0, 8 * TSZ);
+  rl0.rl_clear(); rl1.rl_clear(); rl2.rl_clear(); rl3.rl_clear(); rl4.rl_clear(); rl5.rl_clear(); rl6.rl_clear(); rl7.rl_clear();
+  rv_lc.svf_clear(); rv_hc.svf_clear();
+);
+function rv_stop() ( rv_clear(); rv_q = 0; rv_ol = rv_or = 0; rv_pxn = 0; rv_run = 0; );
+// a start: every glide at its target
+function rv_start() (
+  rv_run = 1;
+  rv_lg = rv_lt; rv_ws = rv_wt; rv_dk = s_rvduck; rv_kg = 1; rv_kgd = 0;
+  rv_ld = rv_ldt; rv_dec = exp(rv_ld); rv_szl = rv_szt; rv_sz = exp(rv_szl);
+  rv_lcs = rv_lct; rv_hcs = rv_hct; rv_filters();
+  rv_pda = rv_pdb = rv_pdt;
+  rv_ty = s_rvtype; rv_settype(rv_ty); rv_tf = rv_tg = 1; rv_tph = 0;
+);
+
+// ---- delay: two lines. The mode's routing crossfades over 20 ms when it changes: ping-pong (the left
+// line takes the send and the right line's repeats, the right line the left's, so the repeats alternate
+// sides, the first on the left), stereo (each side repeats on its own) and mono (both lines take the
+// mid). Each repeat is read with tape wow, then passes the low and high cuts (12 dB/oct) and the drive,
+// which runs at twice the sample rate.
+// d samples back from the write position, 4-point cubic (Catmull-Rom) between samples
+function dy_read(buf, d) local(m, t, q, y0, y1, y2, y3) (
+  m = floor(d); t = d - m;
+  q = dy_w - m;
+  t === 0 ? buf[q & DSM] : (
+    y0 = buf[(q + 1) & DSM]; y1 = buf[q & DSM]; y2 = buf[(q - 1) & DSM]; y3 = buf[(q - 2) & DSM];
+    (((0.5 * (y3 - y0) + 1.5 * (y1 - y2)) * t + y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3) * t + 0.5 * (y2 - y0)) * t + y1;
+  );
+);
+// drive: straight up to 1 / drive, then bending smoothly toward 2 / drive
+function dy_sat(x) local(a, u) (
+  a = abs(x) * dy_dg;
+  a <= 1 ? x : ( u = a - 1; u = 1 + u / (1 + u); (x > 0 ? u : -u) / dy_dg; );
+);
+// one channel of the drive at twice the sample rate; dy_ei and dy_eo add up the energy in and out
+function dy_drive(x) instance(p, q) (
+  this.hb_up(x);
+  dy_ei += p * p + q * q;
+  p = dy_sat(p); q = dy_sat(q);
+  dy_eo += p * p + q * q;
+  this.hb_dn();
+);
+function dy_filters() local(f) (
+  f = exp(dy_lcs); dy_lcl.svf_set(f, 0.7071); dy_lcr.svf_set(f, 0.7071);
+  f = exp(dy_hcs); dy_hcl.svf_set(f, 0.7071); dy_hcr.svf_set(f, 0.7071);
+);
+function dy_stop() (
+  memset(dyl_b, 0, DSZ); memset(dyr_b, 0, DSZ);
+  dy_lcl.svf_clear(); dy_lcr.svf_clear(); dy_hcl.svf_clear(); dy_hcr.svf_clear();
+  dy_dl.hb_clear(); dy_dr.hb_clear(); dy_mi = dy_mo = 0; dy_dx = 0;
+  dy_q = 0; dy_ol = dy_or = 0; dy_xn = 0; dy_db = dy_da; dy_wo = dy_dwo = 0; dy_run = 0;
+);
+// a start: every glide at its target
+function dy_start() (
+  dy_run = 1;
+  dy_fb = dy_fbt; dy_lg = dy_lt; dy_wd = dy_wdt; dy_dg = dy_dgt; dy_dx = dy_dgt > 1;
+  dy_dk = s_dyduck; dy_kg = 1; dy_kgd = 0;
+  dy_wp = s_dymode === 0; dy_ws = s_dymode === 1; dy_wm = s_dymode === 2;
+  dy_lcs = dy_lct; dy_hcs = dy_hct; dy_filters();
+);
+
+// ---- module switch: m moves between 0 and 1 over 10 ms, and the mix weight w follows it on an S-curve,
+// so a fade has no corners. A module with filters starts at m = -0.25: it runs unheard for 2.5 ms, until
+// its filters have settled, before it fades in.
+function sw_step(on) instance(m, w) (
+  on ? ( m = min(1, m + c_mod); ) : ( m = max(0, m - c_mod); );
+  w = m <= 0 ? 0 : m >= 1 ? 1 : m * m * (3 - 2 * m);
+);
+
+// ---- auto gain of a compressor: makeup that keeps its output as loud as its input. It learns the input's
+// level distribution, as energy per 1 dB of detector level (-80 to +10 dB; blocks under -60 dB left
+// out; forgetting over 10 s), and the static curve's loss over it, so a change of threshold or ratio is
+// matched at once. A slow correction learns what attack and release change in that loss. Until half a
+// second of voice has been heard, the estimate leans on the prior: the curve's reduction at a detector
+// level of -7.5 dB, within 2 dB of the measured makeup of a sung and a spoken voice peaking near 0 dBFS.
+function ag_reset() instance(hist, n, se, ne, si, so, pin, pout, ein, eout, gw, rn, cnt) (
+  memset(hist, 0, 91);
+  n = se = ne = si = so = pin = pout = ein = eout = cnt = 0; gw = rn = 1;
+);
+// the static curve: 6 dB knee; its reduction in dB at detector level lv, for threshold thr and slope sl
+function ag_curve(lv, thr, sl) local(o) (
+  o = lv - thr;
+  o >= 3 ? sl * o : o > -3 ? sl * sqr(o + 3) / 12 : 0;
+);
+// the curve in use: threshold th and slope s glide to the settings, so the reduction and the auto gain
+// move together; lin is the power below which nothing is turned down
+function cv_glide(thr, sl) instance(th, s, lin) (
+  th += (thr - th) * c_sm; s += (sl - s) * c_sm;
+  abs(thr - th) < 0.0001 && abs(sl - s) < 0.000001 ? ( th = thr; s = sl; );
+  lin = exp(2 * (th - 3) * db20);
+);
+function cv_snap(thr, sl) instance(th, s, lin) ( th = thr; s = sl; lin = exp(2 * (th - 3) * db20); );
+// the curve's gain, squared, at the middle of each 1 dB bin (above the knee, one step per bin), and the
+// prior
+function ag_table(thr, sl) instance(gst, cnt, pr, tt, ts) local(b, o, r, g) (
+  r = exp(-2 * sl * db20);
+  b = 0;
+  loop(91,
+    o = b - 79.5 - thr;
+    g = o <= -3 ? 1 : o < 4 ? exp(-2 * ag_curve(b - 79.5, thr, sl) * db20) : g * r;
+    gst[b] = g;
+    b += 1;
+  );
+  pr = ag_curve(-7.5, thr, sl);
+  tt = thr; ts = sl; cnt = 0;
+);
+// the makeup in dB, and as a gain: the loss over the levels heard, times the correction, leaning on the prior at first
+function ag_est() instance(hist, gst, n, pin, pout, ein, eout, rn, cnt, pr, mk, mkg) local(k, sh, sg, cr) (
+  (cnt -= 1) <= 0 ? (
+    cnt = 8;
+    sh = sg = 0; k = 0;
+    loop(91, sh += hist[k]; sg += hist[k] * gst[k]; k += 1; );
+    rn = sg > 0 ? sh / sg : 1;
+  );
+  cr = eout > 0 && pin > 0 ? min(max(ein * pout / (eout * pin), 0.125), 8) : 1;
+  mk = (n * max(k10 * log(rn * cr), 0) + ag_n0 * pr) / (n + ag_n0);
+  mkg = exp(mk * db20);
+);
+// per sample (inline in @sample): se and ne sum the detector's power, si and so the audio's energy, plain
+// and through the compressor's gain
+// every 16 samples: follow the curve, learn from the block, then estimate
+function ag_tick() instance(hist, gst, n, se, ne, si, so, pin, pout, ein, eout, gw, th, s, tt, ts) local(em, b, c, k) (
+  tt !== th || ts !== s ? this.ag_table(th, s);
+  em = ne > 0 ? se / ne : 0;
+  em > 0.000001 ? (
+    b = min(max(floor(k10 * log(em)) + 80, 0), 90);
+    c = n < ag_nmax ? 1 / (n + 1) : ag_c;
+    // a plain sum for the first 10 s, then older blocks count less by growing the new ones' weight
+    n >= ag_nmax ? (
+      gw /= 1 - ag_c;
+      gw > 10 ^ 20 ? ( k = 0; loop(91, hist[k] /= gw; k += 1; ); gw = 1; );  // within float32, for @serialize
+    );
+    hist[b] += se * gw;
+    // the static curve's loss over the blocks heard, with the settings of their time, against the
+    // measured loss (the audio's energy waits here through quiet blocks)
+    pin += c * (se - pin); pout += c * (se * gst[b] - pout);
+    ein += c * (si - ein); eout += c * (so - eout); si = so = 0;
+    n += 1;
+  );
+  se = ne = 0;
+  this.ag_est();
+);
+
+// ---- multiband compressor. Three bands, each squeezed around its own typical level: lifted by up to 4:1
+// (24 dB at most) from 4 dB under it, turned down 10:1 from 1 dB under it, 6 dB knees, both scaled by the
+// Upward and Downward amounts. The typical level is the band's mean detector power over the voice heard
+// (blocks under -60 dB left out; forgetting over 10 s). The makeup keeps the processed sound as loud as
+// the plain bands: the energy of each band's level distribution, through the curve, against without it.
+// Split: Linkwitz-Riley 24 dB/oct at 120 Hz and 2.5 kHz, each section a Butterworth state-variable filter.
+// The low band also passes the 2.5 kHz all-pass, so the three bands add up to an all-pass.
+function xo_run(x) instance(sa1, sa2, sb1, sb2, sc1, sc2, sd1, sd2, se1, se2, sf1, sf2, sg1, sg2, lo, mi, hi)
+  local(v1, v2, v3, l, h, m) (
+  v3 = x - sa2; v1 = xo_a1 * sa1 + xo_a2 * v3; v2 = sa2 + xo_a2 * sa1 + xo_a3 * v3;
+  sa1 = 2 * v1 - sa1; sa2 = 2 * v2 - sa2;
+  l = v2; h = x - xo_k * v1 - v2;
+  v3 = l - sb2; v1 = xo_a1 * sb1 + xo_a2 * v3; v2 = sb2 + xo_a2 * sb1 + xo_a3 * v3;
+  sb1 = 2 * v1 - sb1; sb2 = 2 * v2 - sb2;
+  l = v2;
+  v3 = h - sc2; v1 = xo_a1 * sc1 + xo_a2 * v3; v2 = sc2 + xo_a2 * sc1 + xo_a3 * v3;
+  sc1 = 2 * v1 - sc1; sc2 = 2 * v2 - sc2;
+  h -= xo_k * v1 + v2;
+  v3 = h - sd2; v1 = xo_b1 * sd1 + xo_b2 * v3; v2 = sd2 + xo_b2 * sd1 + xo_b3 * v3;
+  sd1 = 2 * v1 - sd1; sd2 = 2 * v2 - sd2;
+  m = v2; h -= xo_k * v1 + v2;
+  v3 = m - se2; v1 = xo_b1 * se1 + xo_b2 * v3; v2 = se2 + xo_b2 * se1 + xo_b3 * v3;
+  se1 = 2 * v1 - se1; se2 = 2 * v2 - se2;
+  mi = v2;
+  v3 = h - sf2; v1 = xo_b1 * sf1 + xo_b2 * v3; v2 = sf2 + xo_b2 * sf1 + xo_b3 * v3;
+  sf1 = 2 * v1 - sf1; sf2 = 2 * v2 - sf2;
+  hi = h - xo_k * v1 - v2;
+  v3 = l - sg2; v1 = xo_b1 * sg1 + xo_b2 * v3; v2 = sg2 + xo_b2 * sg1 + xo_b3 * v3;
+  sg1 = 2 * v1 - sg1; sg2 = 2 * v2 - sg2;
+  lo = l - 2 * xo_k * v1;
+);
+function xo_clear() instance(sa1, sa2, sb1, sb2, sc1, sc2, sd1, sd2, se1, se2, sf1, sf2, sg1, sg2) (
+  sa1 = sa2 = sb1 = sb2 = sc1 = sc2 = sd1 = sd2 = se1 = se2 = sf1 = sf2 = sg1 = sg2 = 0;
+);
+// the curve in dB: the lift at level v for the upward threshold tu, the reduction for the downward one td
+function mb_lift(v, tu) local(u) (
+  u = tu - v;
+  u >= 3 ? min(mb_su * u, mb_cap) : u > -3 ? mb_su * sqr(u + 3) / 12 : 0;
+);
+function mb_red(v, td) local(o) (
+  o = v - td;
+  o >= 3 ? mb_sd * o : o > -3 ? mb_sd * sqr(o + 3) / 12 : 0;
+);
+// per sample, a band's detector power e. The level is its average over 10 ms, or the power itself 6 dB
+// down where that is higher, so an onset cancels the lift before it comes out. The curve's gain change
+// (no logarithm at or under the lift's cap) is held for the lookahead, then moves with an attack of a
+// third of it and the release from the setting.
+function mb_det(e) instance(se, p, tu, td, ecap, pk, hold, gr) local(t, v) (
+  se += e;
+  p += (e - p) * mb_crms;
+  v = max(p, 0.25 * e);
+  t = v <= ecap ? -mb_cap : v > 0 ? ( v = k10 * log(v); mb_red(v, td) - mb_lift(v, tu); ) : 0;
+  t >= pk ? ( pk = t; hold = mb_la; ) : hold > 0 ? hold -= 1 : pk = t;
+  gr += (pk - gr) * (pk > gr ? mb_catt : mb_crel);
+);
+// the amounts glide (c < 1) or snap (c = 1) to the settings
+function mb_amounts(c) (
+  mb_au += (mb_aut - mb_au) * c; mb_ad += (mb_adt - mb_ad) * c;
+  abs(mb_aut - mb_au) < 0.00001 && abs(mb_adt - mb_ad) < 0.00001 ? ( mb_au = mb_aut; mb_ad = mb_adt; );
+  mb_su = mb_au * MB_SU; mb_cap = mb_au * MB_CAP; mb_sd = mb_ad * MB_SD;
+);
+// thresholds from the band's typical level, and the power where the lift reaches its cap; none until a
+// block has been heard
+function mb_thr() instance(tot, tu, td, ecap) local(r) (
+  mb_ws > 0 && tot > 0 ? (
+    r = k10 * log(tot / mb_ws);
+    tu = r + MB_TU; td = r + MB_TD;
+    ecap = exp((tu - MB_CAP / MB_SU) / k10);
+  ) : (
+    tu = -1000; td = 1000; ecap = -1;
+  );
+);
+// the curve's gain, squared, at the middle of each 1 dB bin, and the band's energy over its levels, plain
+// and through it
+function mb_table() instance(hist, gst, tu, td) local(b, v, g) (
+  b = 0;
+  loop(91,
+    v = b - 79.5;
+    gst[b] = g = exp(2 * (mb_lift(v, tu) - mb_red(v, td)) * db20);
+    mb_hs += hist[b]; mb_hg += hist[b] * g;
+    b += 1;
+  );
+);
+// the makeup: the curve's loss over the levels heard, times the measured loss against the curve's over
+// the same blocks (which covers attack and release), the latter counting fully after half a second
+function mb_est() local(rn, cr) (
+  mbl.mb_thr(); mbm.mb_thr(); mbh.mb_thr();
+  mb_hs = mb_hg = 0;
+  mbl.mb_table(); mbm.mb_table(); mbh.mb_table();
+  rn = mb_hg > 0 ? mb_hs / mb_hg : 1;
+  cr = mb_eout > 0 && mb_pin > 0 ? min(max(mb_ein * mb_pout / (mb_eout * mb_pin), 0.125), 8) : 1;
+  mb_mkt = min(max(sqrt(rn * exp(log(cr) * mb_n / (mb_n + ag_n0))), 0.125), 8);
+);
+function mb_learn(em) instance(hist, gst, tot) local(b) (
+  b = min(max(floor(k10 * log(em + tiny)) + 80, 0), 90);
+  hist[b] += em * mb_gw; tot += em * mb_gw;
+  mb_bi += em; mb_bo += em * gst[b];
+);
+// every 16 samples: learn from the block, and every 16 blocks estimate again
+function mb_tick() local(e0, e1, e2, c, k) (
+  e0 = mbl.se * 0.0625; e1 = mbm.se * 0.0625; e2 = mbh.se * 0.0625;
+  mbl.se = mbm.se = mbh.se = 0;
+  e0 + e1 + e2 > 0.000001 ? (
+    c = mb_n < ag_nmax ? 1 / (mb_n + 1) : ag_c;
+    // a plain sum for the first 10 s, then older blocks count less by growing the new ones' weight
+    mb_n >= ag_nmax ? (
+      mb_gw /= 1 - ag_c;
+      mb_gw > 10 ^ 20 ? (  // within float32, for @serialize
+        k = 0; loop(91, mbl.hist[k] /= mb_gw; mbm.hist[k] /= mb_gw; mbh.hist[k] /= mb_gw; k += 1; );
+        mbl.tot /= mb_gw; mbm.tot /= mb_gw; mbh.tot /= mb_gw; mb_ws /= mb_gw; mb_gw = 1;
+      );
+    );
+    mb_bi = mb_bo = 0;
+    mbl.mb_learn(e0); mbm.mb_learn(e1); mbh.mb_learn(e2);
+    mb_ws += mb_gw; mb_n += 1;
+    // the curve's loss over these blocks against the measured one (the audio's energy waits here
+    // through quiet blocks)
+    mb_pin += c * (mb_bi - mb_pin); mb_pout += c * (mb_bo - mb_pout);
+    mb_ein += c * (mb_si - mb_ein); mb_eout += c * (mb_so - mb_eout); mb_si = mb_so = 0;
+  );
+  (mb_cnt -= 1) <= 0 ? ( mb_cnt = 16; mb_est(); );
+);
+function mb_forget() (
+  memset(mbl.hist, 0, 91); memset(mbm.hist, 0, 91); memset(mbh.hist, 0, 91);
+  mbl.tot = mbm.tot = mbh.tot = mb_ws = mb_n = mb_pin = mb_pout = mb_ein = mb_eout = 0; mb_gw = 1;
+);
+function mb_band_clear() instance(se, p, pk, hold, gr) ( se = p = pk = hold = gr = 0; );
+function mb_reset() (
+  xo_l.xo_clear(); xo_r.xo_clear();
+  mh0.hilbert_clear(); mh1.hilbert_clear(); mh2.hilbert_clear(); mh3.hilbert_clear(); mh4.hilbert_clear(); mh5.hilbert_clear();
+  mbl.mb_band_clear(); mbm.mb_band_clear(); mbh.mb_band_clear();
+  memset(mb_b + 2 * MBSZ, 0, 6 * MBSZ);
+  mb_amounts(1); mb_mx = mb_mxt;
+  mb_si = mb_so = 0;
+  mb_est(); mb_mk = mb_mkt; mb_cnt = 16;
+);
+
+// ---- limiter: the gain each sample needs to stay under the ceiling, its minimum over the lookahead window
+// and 5 ms more (a queue of rising values), averaged over the lookahead window, so the gain ramps down in a
+// straight line and has reached each peak's need when the peak comes out. The 5 ms hold keeps the gain
+// steady between the peaks of notes above 77 Hz; then a one-pole releases toward the average.
+function lm_reset() ( lm_qh = lm_qt = lm_t = 0; memset(lm_hb, 1, LMSZ); lm_s = lm_n; lm_g = 1; );
+
+// ---- resonance cut: BP Carve's resonance detection with Sharpness 50 %, Threshold 4 dB, 5 ms attack,
+// 60 ms release and linked channels. A short-time FFT of 512 points (1024 at 88.2 and 96 kHz, 2048 above)
+// with Hann windows and 8x overlap; its latency is one frame. Each bin's power is averaged over 20 ms; an
+// envelope drawn from peak to peak (so the gaps between harmonics don't count) is smoothed, then compared
+// with a 2.5-octave average in dB and a 1.5-octave power average, half and half. Cuts are full within an
+// octave of the chosen frequency and fade out over the next octave; the excess counts up to twice as much at
+// the frequency itself. Above the threshold (4 dB knee) a cut grows toward Depth: Depth (1 - exp(-excess / Depth)).
+function rc_knee(e) ( e <= -2 ? 0 : e >= 2 ? e : sqr(e + 2) * 0.125; );
+// an averaging window [lo, hi] for every bin, wo octaves wide and at least mh bins to each side, and
+// inv = 1 / (the sum of the 1/bin weights in it)
+function rc_win(lo, hi, inv, wo, mh) local(k, r, a, b) (
+  r = 2 ^ (wo / 2);
+  k = 0;
+  loop(rc_nb,
+    lo[k] = a = max(0, min(k - mh, floor(k / r + 0.5)));
+    hi[k] = b = min(rc_nb - 1, max(k + mh, floor(k * r + 0.5)));
+    inv[k] = 1 / (rc_ws[b + 1] - rc_ws[a]);
+    k += 1;
+  );
+);
+// rc_fe: straight lines between the local maxima of rc_lv, held flat beyond the first and last
+function rc_env() local(k, pm, j, v0, sl) (
+  pm = -1;
+  k = 1;
+  loop(rc_nb - 2,
+    rc_lv[k] >= rc_lv[k - 1] && rc_lv[k] > rc_lv[k + 1] ? (
+      pm < 0 ? (
+        j = 0; loop(k, rc_fe[j] = rc_lv[k]; j += 1; );
+      ) : k - pm > 1 ? (
+        v0 = rc_lv[pm]; sl = (rc_lv[k] - v0) / (k - pm);
+        j = pm + 1; loop(k - pm - 1, rc_fe[j] = v0 + sl * (j - pm); j += 1; );
+      );
+      rc_fe[k] = rc_lv[k];
+      pm = k;
+    );
+    k += 1;
+  );
+  pm < 0 ? memcpy(rc_fe, rc_lv, rc_nb) : (
+    j = pm + 1; loop(rc_nb - 1 - pm, rc_fe[j] = rc_lv[pm]; j += 1; );
+  );
+);
+// the gain of every bin, from this frame's power (rc_pw); prefix sums give the averages, weighted by 1/bin
+// so they are even over log frequency
+function rc_detect() local(k, v, a, b, s1, s2, fs, lin, m, cl, cw, e, ct, g) (
+  k = 0;
+  loop(rc_nb,
+    v = rc_ps[k] + (rc_pw[k] - rc_ps[k]) * rc_adet;
+    v < rc_psmin ? v = 0;
+    rc_ps[k] = v;
+    rc_lv[k] = 10 * log10(v * rc_cal + 0.00000000000001);
+    k += 1;
+  );
+  rc_env();
+  s1 = 0; k = 0;
+  loop(rc_nb, s1 += rc_wt[k] * rc_fe[k]; k += 1; rc_sf[k] = s1; );
+  // rc_fs: the envelope smoothed; prefix sums of its power (rc_sl) and dB (rc_sw)
+  s1 = s2 = 0; k = 0;
+  loop(rc_nb,
+    fs = (rc_sf[rc_flhi[k] + 1] - rc_sf[rc_fllo[k]]) * rc_flinv[k];
+    rc_fs[k] = fs;
+    rc_lin[k] = lin = exp(fs / k10);
+    s1 += rc_wt[k] * lin;
+    s2 += rc_wt[k] * fs;
+    k += 1; rc_sl[k] = s1; rc_sw[k] = s2;
+  );
+  // first passes of both references, then prefix sums of the envelope clipped above them, so a strong
+  // resonance doesn't lift its own reference
+  s1 = s2 = 0; k = 0;
+  loop(rc_nb,
+    a = rc_lclo[k]; b = rc_lchi[k] + 1;
+    m = (rc_sl[b] - rc_sl[a]) * rc_lcinv[k];
+    s1 += rc_wt[k] * min(rc_lin[k], m * rc_clip);
+    a = rc_wdlo[k]; b = rc_wdhi[k] + 1;
+    m = (rc_sw[b] - rc_sw[a]) * rc_wdinv[k];
+    s2 += rc_wt[k] * min(rc_fs[k], m + 3);
+    k += 1; rc_sc[k] = s1; rc_sd[k] = s2;
+  );
+  k = 0;
+  loop(rc_nb,
+    ct = 0;
+    rc_wr[k] > 0 ? (
+      a = rc_lclo[k]; b = rc_lchi[k] + 1;
+      cl = 10 * log10((rc_sc[b] - rc_sc[a]) * rc_lcinv[k]);
+      a = rc_wdlo[k]; b = rc_wdhi[k] + 1;
+      cw = (rc_sd[b] - rc_sd[a]) * rc_wdinv[k];
+      e = (rc_fs[k] - cw - 0.5 * (cl - cw)) * rc_emul[k] - 4;
+      e > -2 ? ct = rc_wr[k] * rc_dep * (1 - exp(-rc_knee(e) / rc_dep));
+    );
+    v = rc_cut[k];
+    v += (ct - v) * (ct > v ? rc_aatt : rc_arel);
+    v < 0.000000001 ? v = 0;
+    rc_cut[k] = v;
+    g = v > 0 ? exp(-v * db20) : 1;
+    rc_gn[k] = s_rcdelta ? 1 - g : g;
+    k += 1;
+  );
+);
+function rc_frame() local(k, j, w, g) (
+  j = rc_pos; k = 0;
+  loop(rc_n,
+    w = rc_hw[k];
+    rc_fa[k] = rc_ia[j] * w; rc_fb[k] = rc_ib[j] * w;
+    k += 1; (j += 1) >= rc_n ? j = 0;
+  );
+  fft_real(rc_fa, rc_n); fft_permute(rc_fa, rc_n / 2);
+  fft_real(rc_fb, rc_n); fft_permute(rc_fb, rc_n / 2);
+  rc_dep > 0 ? (
+    // each bin's power, the two channels averaged (slot 1 holds the Nyquist bin)
+    rc_pw[0] = (sqr(rc_fa[0]) + sqr(rc_fb[0])) * 0.5;
+    rc_pw[rc_nb - 1] = (sqr(rc_fa[1]) + sqr(rc_fb[1])) * 0.5;
+    k = 1; j = 2;
+    loop(rc_nb - 2,
+      rc_pw[k] = (sqr(rc_fa[j]) + sqr(rc_fa[j + 1]) + sqr(rc_fb[j]) + sqr(rc_fb[j + 1])) * 0.5;
+      k += 1; j += 2;
+    );
+    rc_detect();
+  ) : (
+    // no detection: the cuts release
+    k = 0;
+    loop(rc_nb,
+      g = rc_cut[k] * (1 - rc_arel); g < 0.000000001 ? g = 0; rc_cut[k] = g;
+      g = g > 0 ? exp(-g * db20) : 1; rc_gn[k] = s_rcdelta ? 1 - g : g;
+      k += 1;
+    );
+  );
+  rc_fa[0] *= rc_gn[0]; rc_fb[0] *= rc_gn[0];
+  rc_fa[1] *= rc_gn[rc_nb - 1]; rc_fb[1] *= rc_gn[rc_nb - 1];
+  k = 1; j = 2;
+  loop(rc_nb - 2,
+    g = rc_gn[k]; rc_fa[j] *= g; rc_fa[j + 1] *= g; rc_fb[j] *= g; rc_fb[j + 1] *= g;
+    k += 1; j += 2;
+  );
+  fft_ipermute(rc_fa, rc_n / 2); ifft_real(rc_fa, rc_n);
+  fft_ipermute(rc_fb, rc_n / 2); ifft_real(rc_fb, rc_n);
+  j = rc_pos; k = 0;
+  loop(rc_n,
+    w = rc_ola[k];
+    rc_oa[j] += rc_fa[k] * w; rc_ob[j] += rc_fb[k] * w;
+    k += 1; (j += 1) >= rc_n ? j = 0;
+  );
+);
+// the cut's weight and the excess's weight per bin, around the chosen frequency
+function rc_focus() local(k, f, d) (
+  f = log(s_rcfreq) / log(2);
+  k = 0;
+  loop(rc_nb,
+    d = rc_lg[k] - f;
+    rc_wr[k] = abs(d) <= 1 ? 1 : abs(d) >= 2 ? 0 : 0.5 + 0.5 * cos($pi * (abs(d) - 1));
+    rc_emul[k] = 1.5 + 0.5 * cos($pi * max(-1, min(1, d / 1.25)));
+    k += 1;
+  );
+  rc_fcur = s_rcfreq;
+);
+// tables for the sample rate (memory is cleared before)
+function rc_setup() local(k, s) (
+  rc_hop = rc_n / 8; rc_nb = rc_n / 2 + 1;
+  k = 0;
+  loop(rc_n,
+    rc_hw[k] = 0.5 - 0.5 * cos(2 * $pi * k / rc_n);
+    rc_ola[k] = rc_hw[k] / (6 * rc_n);  // 1/3 for the overlapping squared windows, 1/(2N) for fft_real and ifft_real
+    k += 1;
+  );
+  rc_cal = 8 / (3 * rc_n * rc_n);       // fft_real's scale: the bins of a full-scale sine sum to 0 dB
+  rc_psmin = 10 ^ -20 / rc_cal;         // smaller averaged powers are flushed to zero
+  s = 0; k = 0;
+  loop(rc_nb, rc_wt[k] = 1 / max(k, 1); s += rc_wt[k]; k += 1; rc_ws[k] = s; );
+  rc_win(rc_lclo, rc_lchi, rc_lcinv, 1.5, 3);
+  rc_win(rc_wdlo, rc_wdhi, rc_wdinv, 2.5, 3);
+  rc_win(rc_fllo, rc_flhi, rc_flinv, (1 / 3) * 8 ^ -0.5, 1);
+  k = 0;
+  loop(rc_nb, rc_lg[k] = log(max(k * srate / rc_n, 0.000000001)) / log(2); k += 1; );  // octaves
+  rc_adet = 1 - exp(-rc_hop / (0.02 * srate));
+  rc_aatt = 1 - exp(-rc_hop / (0.005 * srate));
+  rc_arel = 1 - exp(-rc_hop / (0.06 * srate));
+  rc_clip = 10 ^ 0.3;
+  rc_focus();
+);
+function rc_clear() (
+  memset(rc_ia, 0, 4 * rc_n);  // input and output rings
+  memset(rc_ps, 0, 2 * RCBS);  // averaged powers and cuts
+  rc_pos = rc_hc = 0;
+);
+
+// ---- resets of the dynamics modules, for a module switching on
+function gt_reset() (
+  gk0.hilbert_clear(); gk1.hilbert_clear();
+  memset(wb_b, 0, 24); gt_bm = gt_wm = gt_ps = gt_dec = gt_above = gt_pk = 0;
+  gt_eg = gt_eth = gt_hc = 0; gt_a = 1; gt_rng = s_grng;
+);
+function cm_reset() ( ck0.hilbert_clear(); ck1.hilbert_clear(); cm_gr = cm_h = cm_hold = 0; );
+function pc_reset() ( pk0.hilbert_clear(); pk1.hilbert_clear(); pc_gr = pc_pk = pc_hold = 0; );
+function ds_shelf(v0) instance(ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = sh_a1 * ic1 + sh_a2 * v3; v2 = ic2 + sh_a2 * ic1 + sh_a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  sh_m0 * v0 + sh_m1 * v1 + sh_m2 * v2;
+);
+// high shelf above the de-esser frequency, down by gr dB
+function ds_shelf_set(gr) local(a, g) (
+  a = exp(-gr * db20 * 0.5);
+  g = ds_t * sqrt(a);
+  sh_a1 = 1 / (1 + g * (g + sh_k)); sh_a2 = g * sh_a1; sh_a3 = g * sh_a2;
+  sh_m0 = a * a; sh_m1 = sh_k * (1 - a) * a; sh_m2 = 1 - a * a;
+);
+function ds_reset() (
+  ds_l1.svf_clear(); ds_l2.svf_clear(); ds_r1.svf_clear(); ds_r2.svf_clear(); ds_ref.svf_clear();
+  dsl.svf_clear(); dsr.svf_clear();
+  ds_env = ds_renv = ds_lenv = ds_gr = ds_hold = 0; ds_last = -1;
+);
+
+// ---- control ticks, every 16 samples
+// ducking: how much the voice is singing, 0 to 1 (dk_p), from its level against its typical level
+function dk_tick() local(t, u) (
+  t = k10 * log(dk_e + tiny);
+  dk_ref < -999 ? (
+    t > -90 ? dk_ref = t;
+  ) : t > dk_ref - 30 ? (
+    dk_ref += (t - dk_ref) * (t > dk_ref ? dk_cu : dk_cd);
+  );
+  u = (t - dk_ref + 30) / 20;
+  u = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+  dk_p += (u - dk_p) * (u > dk_p ? dk_ca : dk_cr);
+);
+// delay: tape wow (0.55 Hz) and flutter (5.8 Hz), the read reaching each tick's value by a straight line;
+// the ducking gain, reached the same way
+function dy_tick() (
+  dy_wd !== dy_wdt ? ( dy_wd += (dy_wdt - dy_wd) * c_t20; abs(dy_wdt - dy_wd) < 0.0005 ? dy_wd = dy_wdt; );
+  dy_p1 += dy_w1; dy_p1 > 2 * $pi ? dy_p1 -= 2 * $pi;
+  dy_p2 += dy_w2; dy_p2 > 2 * $pi ? dy_p2 -= 2 * $pi;
+  dy_wd === 0 ? ( dy_wo = dy_dwo = 0; ) : ( dy_dwo = (dy_wd * (dy_wa * sin(dy_p1) + dy_fa * sin(dy_p2)) - dy_wo) * 0.0625; );
+  dy_dk !== s_dyduck ? ( dy_dk += (s_dyduck - dy_dk) * c_t20; abs(s_dyduck - dy_dk) < 0.0001 ? dy_dk = s_dyduck; );
+  dy_kgd = ((dy_dk > 0 ? exp(-dy_dk * dk_p * db20) : 1) - dy_kg) * 0.0625;
+);
+// reverb: decay and size glide, the lines move, the ducking gain moves; a pre-delay change crossfades
+// over 20 ms
+function rv_tick() (
+  rv_ld !== rv_ldt || rv_szl !== rv_szt ? (
+    rv_ld += (rv_ldt - rv_ld) * c_t50; abs(rv_ldt - rv_ld) < 0.0005 ? rv_ld = rv_ldt;
+    rv_szl += (rv_szt - rv_szl) * c_t500; abs(rv_szt - rv_szl) < 0.000001 ? rv_szl = rv_szt;
+    rv_dec = exp(rv_ld); rv_sz = exp(rv_szl); rv_gains(1);
+  );
+  rl0.rl_tick(); rl1.rl_tick(); rl2.rl_tick(); rl3.rl_tick(); rl4.rl_tick(); rl5.rl_tick(); rl6.rl_tick(); rl7.rl_tick();
+  rv_pdt !== rv_pda && rv_pxn <= 0 ? ( rv_pdb = rv_pda; rv_pda = rv_pdt; rv_pxn = dy_xlen; );
+  rv_dk !== s_rvduck ? ( rv_dk += (s_rvduck - rv_dk) * c_t20; abs(s_rvduck - rv_dk) < 0.0001 ? rv_dk = s_rvduck; );
+  rv_kgd = ((rv_dk > 0 ? exp(-rv_dk * dk_p * db20) : 1) - rv_kg) * 0.0625;
+);
+function tick() (
+  hp.m !== 0 ? ( hp_a.band_step(); hp_b.band_step(); );
+  eq_ls.band_step(); eq_md.band_step(); eq_hs.band_step();
+  dva.dv_tick(); dvb.dv_tick();
+  db_ws !== db_wt ? (
+    db_ws += (db_wt - db_ws) * c_t20; abs(db_wt - db_ws) < 0.001 ? db_ws = db_wt;
+    db_pans(1);
+  );
+  cm.m > 0 ? ca.ag_tick();
+  pc.m > 0 ? cb.ag_tick();
+  mb.m !== 0 ? mb_tick();
+  dk_on = (dy_run && (dy_dk > 0 || s_dyduck > 0)) || (rv_run && (rv_dk > 0 || s_rvduck > 0));
+  dk_on ? dk_tick() : ( dk_e = dk_p = 0; dk_ref = -1000; );
+  dy_run ? dy_tick();
+  rv_run ? rv_tick();
+);
+
+// ---- slider targets
+function targets() local(f, g, i) (
+  hp_a.band_target(1, s_hpf, 0, 1);  // with hp_b: 18 dB/oct Butterworth
+  hp_b.band_target(2, s_hpf, 0, 1);
+  gt_hi = exp(2 * (s_gthr + 3) * db20);  // no reduction from here up
+  f = tu_smask[s_tscale]; i = 0;         // pitch correction: the pitch classes of the scale
+  loop(12, tu_allow[i] = (f >> ((i - s_tkey + 12) % 12)) & 1; i += 1; );
+  cm_slope = 1 - 1 / s_cratio;
+  cm_catt = 1 - exp(-1 / (s_catt * 0.001 * srate));
+  cm_crel = 1 - exp(-1 / (s_crel * 0.001 * srate));
+  f = min(s_dfreq, 0.45 * srate);
+  ds_l1.svf_set(f, 0.5412); ds_l2.svf_set(f, 1.3066); ds_r1.svf_set(f, 0.5412); ds_r2.svf_set(f, 1.3066);
+  ds_ref.svf_set(min(1500, 0.5 * f), 0.7071);
+  ds_t = tan($pi * f / srate); ds_last = -1;
+  ds_lo = exp((s_dthr - 3) / k10);
+  eq_ls.band_target(3, 150, s_eq ? s_elo : 0, 0.8);
+  g = s_eq ? s_emid : 0;
+  eq_md.band_target(5, s_emf, g, 0.7 + 0.06 * abs(g));  // narrower as the gain grows
+  eq_hs.band_target(4, 8000, s_eq ? s_ehi : 0, 0.6);
+  dg_t = exp(s_sdrv * db20);
+  st_mxt = s_smix * 0.01;
+  ai_cpt = s_air ? exp(s_apres * db20) - 1 : 0;
+  ai_cat = s_air ? exp(s_aair * db20) - 1 : 0;
+  db_gt = s_db ? exp(s_dblev * db20) : 0;
+  db_wt = s_dbw * 0.01;
+  pc_slope = 1 - 1 / s_pratio;
+  pc_mxt = s_pmix * 0.01;
+  mb_mxt = s_mbmix * 0.01;
+  mb_aut = s_mbup * 0.01; mb_adt = s_mbdn * 0.01;
+  mb_crel = 1 - exp(-1 / (s_mbrel * 0.001 * srate));
+  dy_fbt = s_dyfb * 0.01;
+  dy_lct = log(s_dylc); dy_hct = log(s_dyhc);
+  dy_wdt = s_dywow * 0.01;
+  dy_dgt = exp(s_dydrv * db20);
+  dy_lt = exp(s_dylev * db20);
+  rv_ldt = log(s_rvdec);
+  rv_szt = (s_rvsize - 50) / 50 * log(2);  // size factor 2 ^ ((size - 50) / 50)
+  rv_pdt = floor(s_rvpre * 0.001 * srate + 0.5);
+  rv_lct = log(s_rvlc); rv_hct = log(s_rvhc);
+  rv_wt = s_rvw * 0.01;
+  rv_lt = exp(s_rvlev * db20);
+  og_t = exp(s_out * db20);
+  rc_dep = s_rcdep;
+  lm_cet = exp(s_lmceil * db20) * 0.99999999;  // a hair under, for rounding in the window average
+  lm_crel = 1 - exp(-1 / (s_lmrel * 0.001 * srate));
+);
+
+// ---- constants
+lsamp = floor(0.003 * srate + 0.5);  // lookahead of the detectors
+c_mod = 1 / (0.01 * srate);          // modules switch over 10 ms
+c_tu = 1 / (0.005 * srate);          // pitch correction fades over 5 ms
+c_ty = 1 / (0.02 * srate);           // reverb type changes fade over 20 ms
+c_sm = 1 - exp(-1 / (0.02 * srate));
+c_g2 = 1 - exp(-1 / (0.01 * srate));
+c_blk = 1 - exp(-16 / (0.01 * srate));
+c_t20 = 1 - exp(-16 / (0.02 * srate));
+c_t50 = 1 - exp(-16 / (0.05 * srate));
+c_t500 = 1 - exp(-16 / (0.5 * srate));
+quiet_n = floor(0.5 * srate);        // after this much digital silence every filter has decayed below -130 dB
+
+halfband_design(coef_b, 12, 10 / srate);
+hc0 = coef_b[0]; hc1 = coef_b[1]; hc2 = coef_b[2]; hc3 = coef_b[3]; hc4 = coef_b[4]; hc5 = coef_b[5];
+hc6 = coef_b[6]; hc7 = coef_b[7]; hc8 = coef_b[8]; hc9 = coef_b[9]; hc10 = coef_b[10]; hc11 = coef_b[11];
+halfband_design(coef_b, 6, 0.025);  // 80 dB stopband, flat to 0.45 x the sample rate
+os0 = coef_b[0]; os1 = coef_b[1]; os2 = coef_b[2]; os3 = coef_b[3]; os4 = coef_b[4]; os5 = coef_b[5];
+
+// gate: expander, ratio 3 with a 6 dB knee, 2 ms attack, 20 ms hold, release from how fast notes decay
+gt_blk = max(1, floor(0.001 * srate + 0.5));
+gt_bc = gt_blk; gt_wi = gt_tn = gt_tref = 0;
+gt_tickr = srate / gt_blk;
+gt_cps = 1 - exp(-1 / (0.002 * srate));
+gt_iatt = 1 / (0.002 * srate);
+gt_hold = floor(0.02 * srate + 0.5) + lsamp;
+// compressor: 6 dB knee
+c_hup = 1 - exp(-1 / srate);
+c_hdn = 1 - exp(-1 / (3 * srate));
+// auto gain: learning over the first 10 s, then forgetting over 10 s; a prior worth half a second
+ag_nmax = floor(10 * srate / 16); ag_c = 1 / ag_nmax; ag_n0 = floor(0.5 * srate / 16);
+// parallel compressor: 1 ms lookahead, attack a third of it, 100 ms release
+pc_la = floor(0.001 * srate + 0.5);
+pc_catt = 1 - exp(-3 / pc_la);
+pc_crel = 1 - exp(-1 / (0.1 * srate));
+// multiband compressor: crossovers at 120 Hz and 2.5 kHz, 1 ms lookahead, attack a third of it
+xo_k = sqrt(2);
+t = tan($pi * 120 / srate); xo_a1 = 1 / (1 + t * (t + xo_k)); xo_a2 = t * xo_a1; xo_a3 = t * xo_a2;
+t = tan($pi * 2500 / srate); xo_b1 = 1 / (1 + t * (t + xo_k)); xo_b2 = t * xo_b1; xo_b3 = t * xo_b2;
+mb_la = floor(0.001 * srate + 0.5);
+mb_catt = 1 - exp(-3 / mb_la);
+mb_crms = 1 - exp(-1 / (0.01 * srate));
+MB_SU = 0.75; MB_CAP = 24; MB_SD = 0.9; MB_TU = -4; MB_TD = -1;  // at 100 %: 4:1 up (24 dB at most), 10:1 down
+// limiter: 1.5 ms lookahead, 5 ms hold; the ceiling glides over 100 ms (the gain follows it from peak to peak)
+lm_cg = 1 - exp(-1 / (0.1 * srate));
+lm_d = floor(0.0015 * srate + 0.5); lm_n = lm_d + 1; lm_w5 = lm_n + floor(0.005 * srate + 0.5);
+// de-esser: split band, the band measured against the voice under it, 12 dB at most, 60 ms release
+ds_caenv = 1 - exp(-1 / (0.00005 * srate));
+ds_crenv = 1 - exp(-1 / (0.005 * srate));
+ds_caref = 1 - exp(-1 / (0.005 * srate));
+ds_crref = 1 - exp(-1 / (0.03 * srate));
+ds_crlong = 1 - exp(-1 / (3 * srate));
+ds_cagr = 1 - exp(-1 / max(lsamp / 3, 0.0002 * srate));
+ds_crgr = 1 - exp(-1 / (0.06 * srate));
+sh_k = sqrt(2);
+// saturation at twice the sample rate
+fs2 = 2 * srate;
+tr_g = 2 * $pi * 20 / fs2;       // flux scaled to equal the signal at 20 Hz
+tr_r = exp(-2 * $pi * 5 / fs2);  // the flux stops growing below 5 Hz
+st_dcr = exp(-2 * $pi * 5 / fs2);
+// presence and air
+ai_l.p.svf_set(5000, 1); ai_l.a.svf_set(12000, 0.7071);
+ai_r.p.svf_set(5000, 1); ai_r.a.svf_set(12000, 0.7071);
+ai_s1.svf_set(5000, 0.5412); ai_s2.svf_set(5000, 1.3066); ai_sv.svf_set(1500, 0.7071);
+ai_renv = exp(-1 / (0.02 * srate));   // band envelopes: instant attack, 20 ms release
+ai_crup = 1 - exp(-1 / (0.3 * srate));
+ai_crdn = 1 - exp(-1 / (1.5 * srate));
+ai_cwdn = 1 - exp(-1 / (0.001 * srate));
+ai_cwup = 1 - exp(-1 / (0.04 * srate));
+ai_rs5 = exp(-1 / (0.005 * srate));
+ai_cv5 = 1 - exp(-1 / (0.005 * srate));
+ai_cv30 = 1 - exp(-1 / (0.03 * srate));
+ai_cv3s = 1 - exp(-1 / (3 * srate));
+ai_csup = 1 - exp(-1 / (0.0005 * srate));
+ai_csdn = 1 - exp(-1 / (0.03 * srate));
+// doubler: voices at 15 and 23 ms, drifting by up to 2 ms (about 10 cents)
+db_dep = 0.002 * srate;
+dva.dv_init(0.015, 0.37, 0.81, 0);
+dvb.dv_init(0.023, 0.29, 0.67, 2);
+// delay: tape wow at 0.55 Hz (0.3 % pitch at 100 %) and flutter at 5.8 Hz (0.08 %); time and mode changes
+// crossfade over 20 ms
+dy_wa = 0.003 * srate / (2 * $pi * 0.55); dy_fa = 0.0008 * srate / (2 * $pi * 5.8);
+dy_w1 = 2 * $pi * 0.55 * 16 / srate; dy_w2 = 2 * $pi * 5.8 * 16 / srate;
+dy_max = DSZ - 4 - ceil(dy_wa + dy_fa);
+dy_xlen = floor(0.02 * srate); dy_xi = 1 / dy_xlen;
+dy_cmk = 1 - exp(-1 / (0.1 * srate));
+// ducking: the voice's level (peaks, 40 ms release) against its typical level (followed as for presence
+// and air); singing from 10 dB under it, a gap from 30 dB under it
+dk_r = exp(-1 / (0.04 * srate));
+dk_ca = 1 - exp(-16 / (0.005 * srate));
+dk_cr = 1 - exp(-16 / (0.15 * srate));
+dk_cu = 1 - exp(-16 / (0.3 * srate));
+dk_cd = 1 - exp(-16 / (1.5 * srate));
+// reverb: silent for 100 ms past the pre-delay, it stops
+rv_qn = floor(0.1 * srate);
+// pitch correction
+tu_table();
+rc_setup();
+// latency without pitch correction and the resonance cut
+base_lat = lsamp + pc_la + mb_la + lm_d;
+
+// ---- start: every module at its setting, every glide at its target
+targets();
+blk = 0; quiet = 0; la_w = 0; pa_w = 0; mb_w = 0; lm_w = 0; db_w = 0; dy_w = 0; rv_w = 0; gd_w = 0;
+hp.m = hp.w = s_hp; hp_a.band_snap(); hp_b.band_snap();
+gt.m = gt.w = s_gt; gt_reset();
+tu_on = s_tu; tu_g = 1; tu_ph = 0; tu_setup();
+ag_ok !== 1 ? ( ca.ag_reset(); cb.ag_reset(); mb_forget(); ag_ok = 1; );
+cm.m = cm.w = s_cm; cm_reset(); ca.cv_snap(s_cthr, cm_slope); ca.ag_table(ca.th, ca.s); ca.ag_est(); cm_mkg = ca.mkg;
+ds.m = ds.w = s_ds; ds_reset();
+eq_ls.band_snap(); eq_md.band_snap(); eq_hs.band_snap();
+st_style = s_sstyle; style_set(st_style); st.m = st.w = s_st;
+stg_l.stage_clear(); stg_r.stage_clear(); st_al.hb_lin_clear(); st_ar.hb_lin_clear(); st_mx = st_mxt;
+dg = dg_m = dg_t; idg = 1 / dg;
+ai_reset(); ai_cp = ai_cpt; ai_ca = ai_cat; ai_idle = 0;
+db_g = db_gt; db_ws = db_wt; db_pans(0);
+pc.m = pc.w = s_pc; pc_reset(); cb.cv_snap(s_pthr, pc_slope); cb.ag_table(cb.th, cb.s); cb.ag_est(); pc_mkg = cb.mkg; pc_mx = pc_mxt;
+dk_e = dk_p = 0; dk_ref = -1000; dk_on = 0;
+dy.m = dy.w = s_dy; dy_da = dy_db = 1; dy_p1 = dy_p2 = 0; dy_stop();
+rv.m = rv.w = s_rv; rv_ty = -1; rv_stop();
+mb.m = mb.w = s_mb; mb_reset();
+og = og_m = og_t;
+rc_on = s_rc; rc_g = 1; rc_ph = 0; rc_clear();
+lm.m = lm.w = s_lm; lm_reset(); lm_ce = lm_cet;
+pdc_bot_ch = 0; pdc_top_ch = 2;
+pdc_delay = base_lat + (tu_on ? tu_lat : 0) + (rc_on ? rc_n : 0);
+
+@serialize
+// the auto gains' learning, so a project opens with the makeup it was saved with
+// (version 1 has the compressors' only)
+ag_ver = 2;
+file_var(0, ag_ver);
+ag_ver === 1 || ag_ver === 2 ? (
+  file_mem(0, ca.hist, 91); file_var(0, ca.n); file_var(0, ca.gw);
+  file_var(0, ca.pin); file_var(0, ca.pout); file_var(0, ca.ein); file_var(0, ca.eout);
+  file_mem(0, cb.hist, 91); file_var(0, cb.n); file_var(0, cb.gw);
+  file_var(0, cb.pin); file_var(0, cb.pout); file_var(0, cb.ein); file_var(0, cb.eout);
+  ag_ver === 2 ? (
+    file_mem(0, mbl.hist, 91); file_mem(0, mbm.hist, 91); file_mem(0, mbh.hist, 91);
+    file_var(0, mbl.tot); file_var(0, mbm.tot); file_var(0, mbh.tot);
+    file_var(0, mb_n); file_var(0, mb_gw); file_var(0, mb_ws);
+    file_var(0, mb_pin); file_var(0, mb_pout); file_var(0, mb_ein); file_var(0, mb_eout);
+  ) : mb_forget();
+  file_avail(0) >= 0 ? (
+    ag_ok = 1;
+    ca.cnt = 0; ca.ag_est(); cm_mkg = ca.mkg;
+    cb.cnt = 0; cb.ag_est(); pc_mkg = cb.mkg;
+    mb_est(); mb_mk = mb_mkt;
+  );
+);
+
+@slider
+slider_show(s_hpf, s_hp);
+slider_show(s_gthr, s_gt); slider_show(s_grng, s_gt);
+slider_show(s_tkey, s_tu); slider_show(s_tscale, s_tu); slider_show(s_ttime, s_tu); slider_show(s_trange, s_tu); slider_show(s_tref, s_tu);
+slider_show(s_tvdep, s_tu); slider_show(s_tvrate, s_tu); slider_show(s_tvdel, s_tu);
+slider_show(s_cthr, s_cm); slider_show(s_cratio, s_cm); slider_show(s_catt, s_cm); slider_show(s_crel, s_cm);
+slider_show(s_dthr, s_ds); slider_show(s_dfreq, s_ds);
+slider_show(s_elo, s_eq); slider_show(s_emf, s_eq); slider_show(s_emid, s_eq); slider_show(s_ehi, s_eq);
+slider_show(s_sdrv, s_st); slider_show(s_sstyle, s_st); slider_show(s_smix, s_st);
+slider_show(s_apres, s_air); slider_show(s_aair, s_air);
+slider_show(s_dblev, s_db); slider_show(s_dbw, s_db);
+slider_show(s_pthr, s_pc); slider_show(s_pratio, s_pc); slider_show(s_pmix, s_pc);
+slider_show(s_mbmix, s_mb); slider_show(s_mbup, s_mb); slider_show(s_mbdn, s_mb); slider_show(s_mbrel, s_mb);
+slider_show(s_dysync, s_dy); slider_show(s_dyt, s_dy && s_dysync); slider_show(s_dyms, s_dy && !s_dysync);
+slider_show(s_dymode, s_dy); slider_show(s_dyfb, s_dy); slider_show(s_dylc, s_dy); slider_show(s_dyhc, s_dy);
+slider_show(s_dyduck, s_dy); slider_show(s_dywow, s_dy); slider_show(s_dydrv, s_dy); slider_show(s_dylev, s_dy);
+slider_show(s_rvtype, s_rv); slider_show(s_rvdec, s_rv); slider_show(s_rvsize, s_rv); slider_show(s_rvpre, s_rv);
+slider_show(s_rvlc, s_rv); slider_show(s_rvhc, s_rv); slider_show(s_rvw, s_rv); slider_show(s_rvduck, s_rv);
+slider_show(s_rvlev, s_rv);
+slider_show(s_rcdep, s_rc); slider_show(s_rcfreq, s_rc); slider_show(s_rcdelta, s_rc);
+slider_show(s_lmceil, s_lm); slider_show(s_lmrel, s_lm);
+targets();
+
+@block
+// delay time in whole samples, a note value at the project tempo or milliseconds; while the delay runs,
+// a change crossfades
+t = s_dysync ? dy_tab[s_dyt] * 60 / max(tempo, 1) * srate : s_dyms * 0.001 * srate;
+t = min(max(floor(t + 0.5), 1), dy_max);
+!dy_run ? (
+  dy_da = dy_db = t; dy_xn = 0;
+) : t !== dy_da && dy_xn <= 0 ? (
+  dy_db = dy_da; dy_da = t; dy_xn = dy_xlen;
+);
+s_rcfreq !== rc_fcur ? rc_focus();
+pdc_delay = base_lat + (tu_on ? tu_lat : 0) + (rc_on ? rc_n : 0);
+
+@sample
+// sleep after half a second of silence (under -200 dBFS: REAPER adds about 1e-16 to every input sample),
+// once the delay and reverb tails have gone
+abs(spl0) < 0.0000000001 && abs(spl1) < 0.0000000001 ? ( quiet < quiet_n ? quiet += 1; ) : quiet = 0;
+quiet < quiet_n || dy_run || rv_run ? (
+xl = spl0; xr = spl1;
+(blk -= 1) <= 0 ? ( blk = 16; tick(); );
+
+// ---- high-pass
+hp.m !== s_hp ? (
+  s_hp && hp.m === 0 ? ( hp_a.band_snap(); hp_b.band_snap(); hp.m = -0.25; );
+  hp.sw_step(s_hp);
+);
+hp.m !== 0 ? (
+  ul = xl; ur = xr;
+  hp_a.band_run(); hp_b.band_run();
+  hp.w < 1 ? ( xl = ul + hp.w * (xl - ul); xr = ur + hp.w * (xr - ur); );
+);
+
+// ---- gate detector, ahead of the audio. The analytic power lags on low notes, so it is capped by the
+// largest square of the last ~25 ms, which always holds a peak of any note above 20 Hz.
+gt.m !== s_gt ? (
+  s_gt && gt.m === 0 ? gt_reset();
+  gt.sw_step(s_gt);
+);
+gt.m > 0 ? (
+  lp = max(gk0.hilbert_pow(xl), gk1.hilbert_pow(xr));
+  gt_bm = max(gt_bm, max(xl * xl, xr * xr));
+  lp = min(lp, max(gt_bm, gt_wm));
+  gt_ps += (lp - gt_ps) * gt_cps;
+  (gt_bc -= 1) <= 0 ? (
+    gt_bc = gt_blk;
+    wb_b[gt_wi] = gt_bm; gt_wi = gt_wi < 23 ? gt_wi + 1 : 0; gt_bm = 0;
+    gt_wm = 0; i = 0; loop(24, gt_wm = max(gt_wm, wb_b[i]); i += 1; );
+    // decay meter: the level's mean rate of fall (dB/s) from just below its peak (3 dB, or half the way
+    // to the threshold) to the threshold, taken when it falls through the threshold
+    gt_tn += 1;
+    t = k10 * log(gt_ps + tiny);
+    t >= s_gthr ? (
+      !gt_above ? ( gt_above = 1; gt_pk = t; ) : ( gt_pk = max(gt_pk, t); );
+      t >= gt_pk - min(3, 0.5 * (gt_pk - s_gthr)) ? gt_tref = gt_tn;
+    ) : gt_above ? (
+      gt_above = 0;
+      gt_dec = (gt_pk - min(3, 0.5 * (gt_pk - s_gthr)) - s_gthr) * gt_tickr / max(1, gt_tn - gt_tref);
+    );
+  );
+  gt_rng !== s_grng ? ( gt_rng += (s_grng - gt_rng) * c_sm; abs(s_grng - gt_rng) < 0.0001 ? gt_rng = s_grng; );
+  // below the threshold the level falls 3 times faster, down to the range
+  lp >= gt_hi ? ( t = 0; ) : (
+    o = k10 * log(lp + tiny) - s_gthr;
+    t = o <= -3 ? 2 * o : -sqr(3 - o) / 6;
+    t = max(t, gt_rng);
+  );
+  t >= gt_eth ? ( gt_eth = t; gt_hc = gt_hold; ) : gt_hc > 0 ? ( gt_hc -= 1; ) : ( gt_eth = t; );
+  gt_eg < gt_eth ? (
+    gt_eg = min(gt_eth, gt_eg + max(-gt_rng, 6) * gt_iatt);
+  ) : gt_eg > gt_eth ? (
+    gt_eg = max(gt_eth, gt_eg - min(3000, max(30, 3 * gt_dec)) * 2 / srate);
+  );
+  gt_a = gt_eg === 0 ? 1 : exp(gt_eg * db20);
+);
+
+// ---- de-esser detector, ahead of the audio: the 4th-order high-passed band's peak against the voice
+// under it (its recent level, held up to 15 dB under its level over 3 s); 4:1 over the threshold with a
+// 6 dB knee, eased to at most 12 dB
+ds.m !== s_ds ? (
+  s_ds && ds.m === 0 ? ds_reset();
+  ds.sw_step(s_ds);
+);
+ds.m > 0 ? (
+  bl = ds_l2.svf_hp(ds_l1.svf_hp(xl)); br = ds_r2.svf_hp(ds_r1.svf_hp(xr));
+  pw = max(bl * bl, br * br);
+  ds_env += (pw - ds_env) * (pw > ds_env ? ds_caenv : ds_crenv);
+  v = ds_ref.svf_lp((xl + xr) * 0.5); v *= v;
+  ds_renv += (v - ds_renv) * (v > ds_renv ? ds_caref : ds_crref);
+  ds_lenv += (v - ds_lenv) * (v > ds_lenv ? ds_caref : ds_crlong);
+  u = max(ds_renv, ds_lenv * 0.031622777) + tiny;
+  ds_env + tiny > u * ds_lo ? (
+    o = k10 * log((ds_env + tiny) / u) - s_dthr;
+    t = o >= 3 ? 0.75 * o : 0.0625 * sqr(o + 3);
+    t = 12 * (1 - exp(-t / 12));
+  ) : (
+    t = 0;
+  );
+  // attack over the lookahead, hold for the lookahead, then release
+  t >= ds_gr ? (
+    ds_gr += (t - ds_gr) * ds_cagr; ds_hold = lsamp;
+  ) : ds_hold > 0 ? (
+    ds_hold -= 1;
+  ) : (
+    ds_gr += (t - ds_gr) * ds_crgr;
+    t === 0 && ds_gr < 0.0001 ? ds_gr = 0;
+  );
+);
+
+// ---- compressor detector, ahead of the audio: linked, on the peak power; the release waits for the
+// lookahead, then slows, up to 4 times, after sustained reduction
+cm.m !== s_cm ? (
+  s_cm && cm.m === 0 ? cm_reset();
+  cm.sw_step(s_cm);
+);
+cm.m > 0 ? (
+  ca.th !== s_cthr || ca.s !== cm_slope ? ca.cv_glide(s_cthr, cm_slope);
+  e = max(ck0.hilbert_pow(xl), ck1.hilbert_pow(xr));
+  ca.se += e; ca.ne += 1;
+  e < ca.lin ? t = 0 : ( o = k10 * log(e) - ca.th; t = o >= 3 ? ca.s * o : o > -3 ? ca.s * sqr(o + 3) / 12 : 0; );
+  cm_h += (min(cm_gr * 0.1, 1) - cm_h) * (cm_gr * 0.1 > cm_h ? c_hup : c_hdn);
+  t > cm_gr ? (
+    cm_gr += (t - cm_gr) * cm_catt; cm_hold = lsamp;
+  ) : cm_hold > 0 ? (
+    cm_hold -= 1;
+  ) : (
+    cm_gr += (t - cm_gr) * cm_crel / (1 + 3 * cm_h);
+    t === 0 && cm_gr < 0.000001 ? cm_gr = 0;
+  );
+) : ca.th !== s_cthr || ca.s !== cm_slope ? ca.cv_snap(s_cthr, cm_slope);
+
+// ---- the audio, 3 ms behind the detectors
+la_b[la_w] = xl; la_b[1024 + la_w] = xr;
+j = (la_w - lsamp) & 1023;
+xl = la_b[j]; xr = la_b[1024 + j];
+la_w = (la_w + 1) & 1023;
+
+gt.m > 0 ? ( g = 1 + gt.w * (gt_a - 1); xl *= g; xr *= g; );
+
+// ---- pitch correction. Switching it, or its range, changes the latency: the sound fades out over 5 ms,
+// the path changes, and it fades back in once the engine has filled.
+s_tu !== tu_on || (tu_on && s_trange !== tu_rng) ? tu_ph = 1;
+tu_ph ? (
+  tu_ph === 1 ? (
+    (tu_g -= c_tu) <= 0 ? (
+      tu_g = 0; tu_on = s_tu;
+      tu_on ? ( tu_setup(); tu_wc = tu_lat + 2 * tu_puv; tu_ph = 2; ) : ( tu_ph = 3; );
+    );
+  ) : tu_ph === 2 ? (
+    (tu_wc -= 1) <= 0 ? tu_ph = 3;
+  ) : (
+    (tu_g += c_tu) >= 1 ? ( tu_g = 1; tu_ph = 0; );
+  );
+);
+tu_on ? tu_run();
+tu_ph ? ( g = tu_g * tu_g * (3 - 2 * tu_g); xl *= g; xr *= g; );
+// the compressor's and de-esser's gains, delayed by the engine's latency while it runs
+gd_b[gd_w] = cm_gr; gd_b[GDSZ + gd_w] = ds_gr;
+j = tu_on ? (gd_w - tu_lat) & GDM : gd_w;
+cm_g = gd_b[j]; ds_g = gd_b[GDSZ + j];
+gd_w = (gd_w + 1) & GDM;
+
+// the compressor's gain, and the auto gain's makeup gliding to its estimate
+cm.m > 0 ? (
+  gc = exp(-cm_g * db20);
+  e = xl * xl + xr * xr; ca.si += e; ca.so += e * (gc * gc);
+  cm_mkg !== ca.mkg ? ( cm_mkg += (ca.mkg - cm_mkg) * c_sm; abs(ca.mkg - cm_mkg) < 0.00001 * ca.mkg ? cm_mkg = ca.mkg; );
+  g = 1 + cm.w * (gc * cm_mkg - 1); xl *= g; xr *= g;
+);
+
+// ---- de-esser shelf
+ds.m > 0 ? (
+  t = ds_g * ds.w;
+  t !== ds_last ? ( ds_shelf_set(t); ds_last = t; );
+  xl = dsl.ds_shelf(xl); xr = dsr.ds_shelf(xr);
+);
+
+// ---- EQ: low shelf at 150 Hz, bell, high shelf at 8 kHz
+eq_ls.band_run(); eq_md.band_run(); eq_hs.band_run();
+
+// ---- saturation; a change of style fades it out, switches and fades it back in
+t = s_st && s_sstyle === st_style;
+st.m !== t ? (
+  t && st.m === 0 ? (
+    stg_l.stage_clear(); stg_r.stage_clear(); st_al.hb_lin_clear(); st_ar.hb_lin_clear(); st_bw.band_snap();
+    st.m = -0.25;
+  );
+  st.sw_step(t);
+);
+st.m === 0 && s_sstyle !== st_style ? ( st_style = s_sstyle; style_set(st_style); );
+st.m !== 0 ? (
+  // drive glides through two one-pole stages of 10 ms
+  dg !== dg_t ? (
+    dg_m += (dg_t - dg_m) * c_g2; dg += (dg_m - dg) * c_g2;
+    abs(dg_t - dg) < 0.000001 * dg_t && abs(dg_t - dg_m) < 0.000001 * dg_t ? dg = dg_m = dg_t;
+    idg = 1 / dg;
+  );
+  ul = xl; ur = xr;
+  xl = stg_l.stage(xl); xr = stg_r.stage(xr);
+  // mix: the dry side through the oversampling's all-pass, so the two line up. It runs at 100 % too:
+  // started from a stale state, it would click as the mix moves.
+  st_mx !== st_mxt ? ( st_mx += (st_mxt - st_mx) * c_sm; abs(st_mxt - st_mx) < 0.00001 ? st_mx = st_mxt; );
+  sa_l = st_al.hb_lin(ul); sa_r = st_ar.hb_lin(ur);
+  st_mx < 1 ? ( xl = sa_l + st_mx * (xl - sa_l); xr = sa_r + st_mx * (xr - sa_r); );
+  st_bw.band_run();
+  st.w < 1 ? ( xl = ul + st.w * (xl - ul); xr = ur + st.w * (xr - ur); );
+) : dg !== dg_t ? (
+  dg = dg_m = dg_t; idg = 1 / dg;
+);
+
+// ---- presence and air
+ai_cp !== ai_cpt ? ( ai_cp += (ai_cpt - ai_cp) * c_sm; abs(ai_cpt - ai_cp) < 0.000001 ? ai_cp = ai_cpt; );
+ai_ca !== ai_cat ? ( ai_ca += (ai_cat - ai_ca) * c_sm; abs(ai_cat - ai_ca) < 0.000001 ? ai_ca = ai_cat; );
+ai_cp === 0 && ai_ca === 0 && ai_cpt === 0 && ai_cat === 0 ? (
+  ai_idle = 1;
+) : (
+  ai_idle ? ( ai_idle = 0; ai_reset(); );
+  ai_l.ai_bands(xl); ai_r.ai_bands(xr);
+  ai_ep = max(max(sqr(ai_l.bp), sqr(ai_r.bp)), ai_ep * ai_renv);
+  ai_ea = max(max(sqr(ai_l.ua), sqr(ai_r.ua)), ai_ea * ai_renv);
+  wp = ai_dp.ai_weight(ai_ep); wa = ai_da.ai_weight(ai_ea);
+  // sibilance: the 5 kHz+ band's peak against the voice under 1.5 kHz (no lower than 15 dB under its
+  // level over 3 s); half the boost is held back at full sibilance
+  m = (xl + xr) * 0.5;
+  ai_s1.svf(m); u = m - ai_s1.k * ai_s1.v1 - ai_s1.v2;
+  ai_s2.svf(u); u -= ai_s2.k * ai_s2.v1 + ai_s2.v2;
+  ai_es = max(u * u, ai_es * ai_rs5);
+  ai_sv.svf(m); u = sqr(ai_sv.v2);
+  ai_ev += (u - ai_ev) * (u > ai_ev ? ai_cv5 : ai_cv30);
+  ai_el += (u - ai_el) * (u > ai_el ? ai_cv5 : ai_cv3s);
+  u = (ai_es + tiny) / (max(ai_ev, ai_el * 0.031622777) + tiny);
+  u = u <= 1.2589254 ? 0 : u >= 7.9432823 ? 1 : (k10 * log(u) - 1) / 8;  // 0 at +1 dB, 1 at +9 dB
+  u = u * u * (3 - 2 * u);
+  ai_sib += (u - ai_sib) * (u > ai_sib ? ai_csup : ai_csdn);
+  u = 1 - 0.5 * ai_sib;
+  wp *= ai_cp * u; wa *= ai_ca * u;
+  xl += wp * ai_l.bp + wa * ai_l.ua; xr += wp * ai_r.bp + wa * ai_r.ua;
+);
+
+// ---- doubler
+db_b[db_w] = (xl + xr) * 0.5;
+db_g !== db_gt ? (
+  db_g += (db_gt - db_g) * c_sm;
+  abs(db_gt - db_g) < 0.00001 ? db_g = db_gt;
+);
+db_pn > 0 ? ( db_al += db_dl; db_ar += db_dr; db_pn -= 1; );
+db_g > 0 ? (
+  ya = dva.dv_read(); yb = dvb.dv_read();
+  xl += db_g * (db_al * ya + db_ar * yb);
+  xr += db_g * (db_ar * ya + db_al * yb);
+) : (
+  dva.d += dva.dd; dvb.d += dvb.dd;
+);
+db_w = (db_w + 1) & DBM;
+
+// ---- parallel compressor: linked, on the peak power, 6 dB knee, 100 ms release. Its detector runs 1 ms
+// ahead of the audio and holds each peak for that time, so the attack (a third of it) has turned the
+// peak down by 95 % when it arrives: short peaks such as glottal pulses don't get through and take the
+// makeup gain. The compressed sound, at the dry sound's loudness through its auto gain, is mixed with the
+// dry sound: the two differ only in gain, so the mix is one gain.
+pc.m !== s_pc ? (
+  s_pc && pc.m === 0 ? pc_reset();
+  pc.sw_step(s_pc);
+);
+pc.m > 0 ? (
+  cb.th !== s_pthr || cb.s !== pc_slope ? cb.cv_glide(s_pthr, pc_slope);
+  e = max(pk0.hilbert_pow(xl), pk1.hilbert_pow(xr));
+  cb.se += e; cb.ne += 1;
+  e < cb.lin ? t = 0 : ( o = k10 * log(e) - cb.th; t = o >= 3 ? cb.s * o : o > -3 ? cb.s * sqr(o + 3) / 12 : 0; );
+  t >= pc_pk ? ( pc_pk = t; pc_hold = pc_la; ) : pc_hold > 0 ? pc_hold -= 1 : pc_pk = t;
+  pc_pk > pc_gr ? pc_gr += (pc_pk - pc_gr) * pc_catt : (
+    pc_gr += (pc_pk - pc_gr) * pc_crel; pc_pk === 0 && pc_gr < 0.000001 ? pc_gr = 0;
+  );
+);
+// always in the path, so switching the module doesn't change the latency
+pa_b[pa_w] = xl; pa_b[1024 + pa_w] = xr;
+j = (pa_w - pc_la) & 1023;
+xl = pa_b[j]; xr = pa_b[1024 + j];
+pa_w = (pa_w + 1) & 1023;
+pc.m > 0 ? (
+  gc = exp(-pc_gr * db20);
+  e = xl * xl + xr * xr; cb.si += e; cb.so += e * (gc * gc);
+  pc_mkg !== cb.mkg ? ( pc_mkg += (cb.mkg - pc_mkg) * c_sm; abs(cb.mkg - pc_mkg) < 0.00001 * cb.mkg ? pc_mkg = cb.mkg; );
+  pc_mx !== pc_mxt ? ( pc_mx += (pc_mxt - pc_mx) * c_sm; abs(pc_mxt - pc_mx) < 0.00001 ? pc_mx = pc_mxt; );
+  g = 1 + pc.w * pc_mx * (gc * pc_mkg - 1); xl *= g; xr *= g;
+) : cb.th !== s_pthr || cb.s !== pc_slope ? cb.cv_snap(s_pthr, pc_slope);
+
+// ---- multiband compressor. Its detectors run 1 ms ahead of the bands they turn up and down; a full-band
+// copy waits the same time, so switching the module doesn't change the latency and crossfades between the
+// two. Switching on, it waits for the band rings to fill. The mix is one gain per band.
+mb.m !== s_mb ? (
+  s_mb && mb.m === 0 ? ( mb_reset(); mb.m = -(mb_la + 2.5) * c_mod; );
+  mb.sw_step(s_mb);
+);
+mb.m !== 0 ? (
+  mb_au !== mb_aut || mb_ad !== mb_adt ? mb_amounts(c_sm);
+  xo_l.xo_run(xl); xo_r.xo_run(xr);
+  mbl.mb_det(max(mh0.hilbert_pow(xo_l.lo), mh1.hilbert_pow(xo_r.lo)));
+  mbm.mb_det(max(mh2.hilbert_pow(xo_l.mi), mh3.hilbert_pow(xo_r.mi)));
+  mbh.mb_det(max(mh4.hilbert_pow(xo_l.hi), mh5.hilbert_pow(xo_r.hi)));
+  j = 2 * MBSZ + mb_w;
+  mb_b[j] = xo_l.lo; mb_b[j + MBSZ] = xo_r.lo;
+  mb_b[j + 2 * MBSZ] = xo_l.mi; mb_b[j + 3 * MBSZ] = xo_r.mi;
+  mb_b[j + 4 * MBSZ] = xo_l.hi; mb_b[j + 5 * MBSZ] = xo_r.hi;
+);
+mb_b[mb_w] = xl; mb_b[MBSZ + mb_w] = xr;
+j = (mb_w - mb_la) & MBM;
+xl = mb_b[j]; xr = mb_b[MBSZ + j];
+mb_w = (mb_w + 1) & MBM;
+mb.m !== 0 ? (
+  mb_mk !== mb_mkt ? ( mb_mk += (mb_mkt - mb_mk) * c_sm; abs(mb_mkt - mb_mk) < 0.00001 * mb_mkt ? mb_mk = mb_mkt; );
+  mb_mx !== mb_mxt ? ( mb_mx += (mb_mxt - mb_mx) * c_sm; abs(mb_mxt - mb_mx) < 0.00001 ? mb_mx = mb_mxt; );
+  mg0 = exp(-mbl.gr * db20); mg1 = exp(-mbm.gr * db20); mg2 = exp(-mbh.gr * db20);
+  j += 2 * MBSZ;
+  ba = mb_b[j]; bb = mb_b[j + 2 * MBSZ]; bc = mb_b[j + 4 * MBSZ];
+  ml = ba + bb + bc; ul = mg0 * ba + mg1 * bb + mg2 * bc;
+  ba = mb_b[j + MBSZ]; bb = mb_b[j + 3 * MBSZ]; bc = mb_b[j + 5 * MBSZ];
+  mr = ba + bb + bc; ur = mg0 * ba + mg1 * bb + mg2 * bc;
+  mb_si += ml * ml + mr * mr; mb_so += ul * ul + ur * ur;
+  ul = ml + mb_mx * (mb_mk * ul - ml); ur = mr + mb_mx * (mb_mk * ur - mr);
+  mb.w < 1 ? ( xl += mb.w * (ul - xl); xr += mb.w * (ur - xr); ) : ( xl = ul; xr = ur; );
+) : mb_au !== mb_aut || mb_ad !== mb_adt ? mb_amounts(1);
+
+// ---- delay and reverb
+snd = (xl + xr) * 0.5;
+
+// ducking: the voice's peak level, 40 ms release
+dk_on ? dk_e = max(snd * snd, dk_e * dk_r);
+
+// delay
+dy.m !== s_dy ? dy.sw_step(s_dy);
+!dy_run && dy.m > 0 && abs(xl) + abs(xr) > 0.0000001 ? dy_start();
+dy_run ? (
+  dy_fb !== dy_fbt ? ( dy_fb += (dy_fbt - dy_fb) * c_sm; abs(dy_fbt - dy_fb) < 0.000001 ? dy_fb = dy_fbt; );
+  dy_lg !== dy_lt ? ( dy_lg += (dy_lt - dy_lg) * c_sm; abs(dy_lt - dy_lg) < 0.000001 ? dy_lg = dy_lt; );
+  dy_dg !== dy_dgt ? ( dy_dg += (dy_dgt - dy_dg) * c_sm; abs(dy_dgt - dy_dg) < 0.000001 * dy_dgt ? dy_dg = dy_dgt; );
+  dy_lcs !== dy_lct || dy_hcs !== dy_hct ? (
+    dy_lcs += (dy_lct - dy_lcs) * c_sm; abs(dy_lct - dy_lcs) < 0.001 ? dy_lcs = dy_lct;
+    dy_hcs += (dy_hct - dy_hcs) * c_sm; abs(dy_hct - dy_hcs) < 0.001 ? dy_hcs = dy_hct;
+    dy_filters();
+  );
+  dy_wp !== (s_dymode === 0) || dy_ws !== (s_dymode === 1) || dy_wm !== (s_dymode === 2) ? (
+    dy_wp = s_dymode === 0 ? min(1, dy_wp + dy_xi) : max(0, dy_wp - dy_xi);
+    dy_ws = s_dymode === 1 ? min(1, dy_ws + dy_xi) : max(0, dy_ws - dy_xi);
+    dy_wm = s_dymode === 2 ? min(1, dy_wm + dy_xi) : max(0, dy_wm - dy_xi);
+  );
+  // the repeats, read through the wow; a time change crossfades from the old time
+  dy_wo += dy_dwo;
+  t = dy_da + dy_wo; dy_wo !== 0 && t < 2 ? t = 2;
+  yl = dy_read(dyl_b, t); yr = dy_read(dyr_b, t);
+  dy_xn > 0 ? (
+    u = dy_xn * dy_xi; u *= u * (3 - 2 * u); dy_xn -= 1;
+    t = dy_db + dy_wo; dy_wo !== 0 && t < 2 ? t = 2;
+    yl += u * (dy_read(dyl_b, t) - yl); yr += u * (dy_read(dyr_b, t) - yr);
+  );
+  ypl = yl;
+  yl = dy_hcl.svf_lp(dy_lcl.svf_hp(yl));
+  yr = dy_hcr.svf_lp(dy_lcr.svf_hp(yr));
+  // the drive, skipped at 0 dB; switching it crossfades over 20 ms
+  dy_dx !== (dy_dgt > 1) ? (
+    dy_dx = dy_dgt > 1 ? min(1, dy_dx + dy_xi) : max(0, dy_dx - dy_xi);
+    dy_dx === 0 ? ( dy_dl.hb_clear(); dy_dr.hb_clear(); dy_mi = dy_mo = 0; );
+  );
+  mk = 1;
+  dy_dx > 0 ? (
+    dy_ei = dy_eo = 0;
+    zl = dy_dl.dy_drive(yl); zr = dy_dr.dy_drive(yr);
+    // makeup for the level the drive takes off, from the energy in and out over 100 ms; it applies to
+    // the delay's output only, so it never raises the feedback
+    dy_mi += (dy_ei - dy_mi) * dy_cmk; dy_mo += (dy_eo - dy_mo) * dy_cmk;
+    dy_mi !== dy_mo && dy_mo > 0 ? mk = min(sqrt(dy_mi / dy_mo), 8);
+    dy_dx < 1 ? (
+      u = dy_dx * dy_dx * (3 - 2 * dy_dx);
+      yl += u * (zl - yl); yr += u * (zr - yr); mk = 1 + u * (mk - 1);
+    ) : (
+      yl = zl; yr = zr;
+    );
+  );
+  vl = dy.w * xl; vr = dy.w * xr; v = 0.5 * (vl + vr);
+  // ping-pong: the left line's repeat, as read, goes on to the right line, so the right repeat matches the
+  // left one; the feedback returns from the right, once per pair
+  wl = dy_wp * (v + dy_fb * yr) + dy_ws * (vl + dy_fb * yl) + dy_wm * (v + dy_fb * yl);
+  wr = dy_wp * ypl + dy_ws * (vr + dy_fb * yr) + dy_wm * (v + dy_fb * yr);
+  dyl_b[dy_w] = wl; dyr_b[dy_w] = wr;
+  dy_w = (dy_w + 1) & DSM;
+  dy_kg += dy_kgd;
+  g = mk * dy_lg * dy_kg;
+  // ping-pong feeds a quarter of each side into the other
+  u = dy_wm * 0.5 * (yl + yr);
+  dy_ol = g * (dy_wp * (yl + 0.25 * yr) + dy_ws * yl + u);
+  dy_or = g * (dy_wp * (yr + 0.25 * yl) + dy_ws * yr + u);
+  // stop once the send and the repeats have been silent for longer than the delay
+  abs(wl) + abs(wr) + abs(yl) + abs(yr) > 0.0000001 ? ( dy_q = 0; ) : (
+    (dy_q += 1) > max(dy_da, dy_db) + dy_wa + dy_fa + 16 ? dy_stop();
+  );
+);
+
+// reverb
+rv.m !== s_rv ? rv.sw_step(s_rv);
+!rv_run && rv.m > 0 && abs(snd) > 0.0000001 ? rv_start();
+rv_run ? (
+  rv_lg !== rv_lt ? ( rv_lg += (rv_lt - rv_lg) * c_sm; abs(rv_lt - rv_lg) < 0.000001 ? rv_lg = rv_lt; );
+  rv_ws !== rv_wt ? ( rv_ws += (rv_wt - rv_ws) * c_sm; abs(rv_wt - rv_ws) < 0.000001 ? rv_ws = rv_wt; );
+  rv_lcs !== rv_lct || rv_hcs !== rv_hct ? (
+    rv_lcs += (rv_lct - rv_lcs) * c_sm; abs(rv_lct - rv_lcs) < 0.001 ? rv_lcs = rv_lct;
+    rv_hcs += (rv_hct - rv_hcs) * c_sm; abs(rv_hct - rv_hcs) < 0.001 ? rv_hcs = rv_hct;
+    rv_filters();
+  );
+  // a type change fades the output out over 20 ms, clears and switches, then fades the send in, so the
+  // new reverb doesn't start on a jump
+  rv_tph === 0 && rv_ty !== s_rvtype ? rv_tph = 1;
+  rv_tph ? (
+    rv_tph === 1 ? (
+      (rv_tf -= c_ty) <= 0 ? ( rv_tf = 0; rv_ty = s_rvtype; rv_clear(); rv_settype(rv_ty); rv_tph = 2; );
+    ) : (
+      (rv_tf += c_ty) >= 1 ? ( rv_tf = 1; rv_tph = 0; );
+    );
+    rv_tg = rv_tf * rv_tf * (3 - 2 * rv_tf);
+  );
+  vs = rv_tph === 2 ? rv_tg * rv.w * snd : rv.w * snd;
+  rp_b[rv_w & RPM] = vs;
+  v = rp_b[(rv_w - rv_pda) & RPM];
+  rv_pxn > 0 ? (
+    u = rv_pxn * dy_xi; u *= u * (3 - 2 * u); rv_pxn -= 1;
+    v += u * (rp_b[(rv_w - rv_pdb) & RPM] - v);
+  );
+  v = rv_hc.svf_lp(rv_lc.svf_hp(v));
+  v = df3.df_run(df2.df_run(df1.df_run(df0.df_run(v)))) * rv_ic;
+  rl0.rl_read(); rl1.rl_read(); rl2.rl_read(); rl3.rl_read(); rl4.rl_read(); rl5.rl_read(); rl6.rl_read(); rl7.rl_read();
+  rvl = rl0.x - rl1.x + rl2.x - rl3.x + rl4.x - rl5.x + rl6.x - rl7.x;
+  rvr = rl0.x + rl1.x - rl2.x - rl3.x + rl4.x + rl5.x - rl6.x - rl7.x;
+  rl0.rl_damp(); rl1.rl_damp(); rl2.rl_damp(); rl3.rl_damp(); rl4.rl_damp(); rl5.rl_damp(); rl6.rl_damp(); rl7.rl_damp();
+  rv_gn > 0 ? rv_gn -= 1;
+  t = rl0.y; rl0.y = t + rl1.y; rl1.y = t - rl1.y; t = rl2.y; rl2.y = t + rl3.y; rl3.y = t - rl3.y;
+  t = rl4.y; rl4.y = t + rl5.y; rl5.y = t - rl5.y; t = rl6.y; rl6.y = t + rl7.y; rl7.y = t - rl7.y;
+  t = rl0.y; rl0.y = t + rl2.y; rl2.y = t - rl2.y; t = rl1.y; rl1.y = t + rl3.y; rl3.y = t - rl3.y;
+  t = rl4.y; rl4.y = t + rl6.y; rl6.y = t - rl6.y; t = rl5.y; rl5.y = t + rl7.y; rl7.y = t - rl7.y;
+  t = rl0.y; rl0.y = t + rl4.y; rl4.y = t - rl4.y; t = rl1.y; rl1.y = t + rl5.y; rl5.y = t - rl5.y;
+  t = rl2.y; rl2.y = t + rl6.y; rl6.y = t - rl6.y; t = rl3.y; rl3.y = t + rl7.y; rl7.y = t - rl7.y;
+  // the send enters every line, signs chosen so it spreads evenly over the Hadamard mix
+  rl0.rl_write(v); rl1.rl_write(v); rl2.rl_write(v); rl3.rl_write(v);
+  rl4.rl_write(v); rl5.rl_write(v); rl6.rl_write(-v); rl7.rl_write(-v);
+  rv_w = (rv_w + 1) & RVM;
+  // width on the side signal, then ducking and level
+  m = 0.5 * (rvl + rvr); t = 0.5 * (rvl - rvr) * rv_ws;
+  rv_kg += rv_kgd;
+  g = (rv_tph === 1 ? rv_lg * rv_tg : rv_lg) * rv_kg;
+  rv_ol = g * (m + t); rv_or = g * (m - t);
+  // stop once the send and the tail have been silent for 100 ms past the pre-delay
+  abs(vs) + abs(v) + abs(rvl) + abs(rvr) > 0.0000001 ? ( rv_q = 0; ) : (
+    (rv_q += 1) > rv_qn + max(rv_pda, rv_pdb) ? rv_stop();
+  );
+);
+
+// ---- output gain: glides through two one-pole stages of 10 ms
+og !== og_t ? (
+  og_m += (og_t - og_m) * c_g2; og += (og_m - og) * c_g2;
+  abs(og_t - og) < 0.000001 * og_t && abs(og_t - og_m) < 0.000001 * og_t ? og = og_m = og_t;
+);
+outl = (xl + dy_ol + rv_ol) * og;
+outr = (xr + dy_or + rv_or) * og;
+
+// ---- resonance cut. Switching it changes the latency: the sound fades out over 5 ms, the path changes,
+// and it fades back in once the FFT has filled.
+s_rc !== rc_on ? rc_ph = 1;
+rc_ph ? (
+  rc_ph === 1 ? (
+    (rc_g -= c_tu) <= 0 ? (
+      rc_g = 0; rc_on = s_rc;
+      rc_on ? ( rc_clear(); rc_wc = rc_n; rc_ph = 2; ) : ( rc_ph = 3; );
+    );
+  ) : rc_ph === 2 ? (
+    (rc_wc -= 1) <= 0 ? rc_ph = 3;
+  ) : (
+    (rc_g += c_tu) >= 1 ? ( rc_g = 1; rc_ph = 0; );
+  );
+);
+rc_on ? (
+  u = rc_oa[rc_pos]; v = rc_ob[rc_pos];
+  rc_oa[rc_pos] = 0; rc_ob[rc_pos] = 0;
+  rc_ia[rc_pos] = outl; rc_ib[rc_pos] = outr;
+  outl = u; outr = v;
+  (rc_pos += 1) >= rc_n ? rc_pos = 0;
+  (rc_hc += 1) >= rc_hop ? ( rc_hc = 0; rc_frame(); );
+);
+rc_ph ? ( g = rc_g * rc_g * (3 - 2 * rc_g); outl *= g; outr *= g; );
+
+// ---- limiter, always in the path so switching it doesn't change the latency
+lm.m !== s_lm ? (
+  s_lm && lm.m === 0 ? lm_reset();
+  lm.sw_step(s_lm);
+);
+lm_ab[lm_w] = outl; lm_ab[LMSZ + lm_w] = outr;
+lm.m > 0 ? (
+  lm_ce !== lm_cet ? ( lm_ce += (lm_cet - lm_ce) * lm_cg; abs(lm_cet - lm_ce) < 0.000001 * lm_cet ? lm_ce = lm_cet; );
+  t = max(abs(outl), abs(outr));
+  t = t > lm_ce ? lm_ce / t : 1;
+  while (lm_qt > lm_qh && lm_qv[(lm_qt - 1) & LMM] >= t) ( lm_qt -= 1; );
+  lm_qv[lm_qt & LMM] = t; lm_qi[lm_qt & LMM] = lm_t; lm_qt += 1;
+  ((lm_t - lm_qi[lm_qh & LMM]) & 16777215) >= lm_w5 ? lm_qh += 1;
+  lm_qh >= LMSZ ? ( lm_qh -= LMSZ; lm_qt -= LMSZ; );
+  t = lm_qv[lm_qh & LMM];
+  lm_s += t - lm_hb[(lm_t - lm_n) & LMM]; lm_hb[lm_t & LMM] = t;
+  lm_t = (lm_t + 1) & 16777215;
+  t = lm_s / lm_n;
+  t < lm_g ? lm_g = t : lm_g += (t - lm_g) * lm_crel;
+) : lm_ce = lm_cet;
+j = (lm_w - lm_d) & LMM;
+outl = lm_ab[j]; outr = lm_ab[LMSZ + j];
+lm_w = (lm_w + 1) & LMM;
+lm.m > 0 ? ( g = 1 + lm.w * (lm_g - 1); outl *= g; outr *= g; );
+spl0 = outl; spl1 = outr;
+);
