@@ -1,0 +1,636 @@
+desc:BP Dynamic EQ
+author: Blind Producers
+version: 1.0
+tags: eq equalizer dynamic parametric sidechain mid-side
+changelog:
+  Initial release
+about:
+  A six-band equalizer whose bands can also follow the level: past its threshold, a dynamic band cuts or boosts by up to its range, and returns as the level falls.
+  - Bell, low and high shelf, low and high cut from 6 to 96 dB/oct or brickwall, notch and tilt. Each band works on both channels, left, right, mid or side.
+  - A dynamic band follows its own frequency range in the track, or in channels 3-4 for sidechain moves such as dipping a bass when the kick hits.
+  - Show band picks which band's controls are shown. Listen plays what the shown band picks out.
+  - Up to 10 ms of lookahead lets dynamic bands catch fast peaks.
+  - The curves keep their analog shape up to the top octave.
+
+slider1:s_show=0<0,5,1{1,2,3,4,5,6}>Show band
+slider2:s_on1=0<0,1,1{Off,On}>Band 1
+slider3:s_shape1=3<0,6,1{Bell,Low shelf,High shelf,Low cut,High cut,Notch,Tilt}>Band 1 shape
+slider4:s_freq1=30<20,20000,1:log>Band 1 frequency (Hz)
+slider5:s_gain1=0<-24,24,0.1>Band 1 gain (dB)
+slider6:s_q1=0.71<0.1,30,0.01:log>Band 1 Q
+slider7:s_slope1=1<0,8,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct,Brickwall}>Band 1 slope
+slider8:s_chan1=0<0,4,1{Stereo,Left,Right,Mid,Side}>Band 1 channels
+slider9:s_thr1=-30<-60,0,0.1>Band 1 threshold (dB)
+slider10:s_ratio1=4<1,20,0.01:log>Band 1 ratio
+slider11:s_range1=0<-24,24,0.1>Band 1 range (dB)
+slider12:s_att1=5<0.1,200,0.01:log>Band 1 attack (ms)
+slider13:s_rel1=100<5,2000,0.1:log>Band 1 release (ms)
+slider14:s_sc1=0<0,1,1{Internal,External}>Band 1 sidechain
+slider15:s_on2=0<0,1,1{Off,On}>Band 2
+slider16:s_shape2=1<0,6,1{Bell,Low shelf,High shelf,Low cut,High cut,Notch,Tilt}>Band 2 shape
+slider17:s_freq2=100<20,20000,1:log>Band 2 frequency (Hz)
+slider18:s_gain2=0<-24,24,0.1>Band 2 gain (dB)
+slider19:s_q2=0.71<0.1,30,0.01:log>Band 2 Q
+slider20:s_slope2=1<0,8,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct,Brickwall}>Band 2 slope
+slider21:s_chan2=0<0,4,1{Stereo,Left,Right,Mid,Side}>Band 2 channels
+slider22:s_thr2=-30<-60,0,0.1>Band 2 threshold (dB)
+slider23:s_ratio2=4<1,20,0.01:log>Band 2 ratio
+slider24:s_range2=0<-24,24,0.1>Band 2 range (dB)
+slider25:s_att2=5<0.1,200,0.01:log>Band 2 attack (ms)
+slider26:s_rel2=100<5,2000,0.1:log>Band 2 release (ms)
+slider27:s_sc2=0<0,1,1{Internal,External}>Band 2 sidechain
+slider28:s_on3=0<0,1,1{Off,On}>Band 3
+slider29:s_shape3=0<0,6,1{Bell,Low shelf,High shelf,Low cut,High cut,Notch,Tilt}>Band 3 shape
+slider30:s_freq3=400<20,20000,1:log>Band 3 frequency (Hz)
+slider31:s_gain3=0<-24,24,0.1>Band 3 gain (dB)
+slider32:s_q3=1<0.1,30,0.01:log>Band 3 Q
+slider33:s_slope3=1<0,8,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct,Brickwall}>Band 3 slope
+slider34:s_chan3=0<0,4,1{Stereo,Left,Right,Mid,Side}>Band 3 channels
+slider35:s_thr3=-30<-60,0,0.1>Band 3 threshold (dB)
+slider36:s_ratio3=4<1,20,0.01:log>Band 3 ratio
+slider37:s_range3=0<-24,24,0.1>Band 3 range (dB)
+slider38:s_att3=5<0.1,200,0.01:log>Band 3 attack (ms)
+slider39:s_rel3=100<5,2000,0.1:log>Band 3 release (ms)
+slider40:s_sc3=0<0,1,1{Internal,External}>Band 3 sidechain
+slider41:s_on4=0<0,1,1{Off,On}>Band 4
+slider42:s_shape4=0<0,6,1{Bell,Low shelf,High shelf,Low cut,High cut,Notch,Tilt}>Band 4 shape
+slider43:s_freq4=2500<20,20000,1:log>Band 4 frequency (Hz)
+slider44:s_gain4=0<-24,24,0.1>Band 4 gain (dB)
+slider45:s_q4=1<0.1,30,0.01:log>Band 4 Q
+slider46:s_slope4=1<0,8,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct,Brickwall}>Band 4 slope
+slider47:s_chan4=0<0,4,1{Stereo,Left,Right,Mid,Side}>Band 4 channels
+slider48:s_thr4=-30<-60,0,0.1>Band 4 threshold (dB)
+slider49:s_ratio4=4<1,20,0.01:log>Band 4 ratio
+slider50:s_range4=0<-24,24,0.1>Band 4 range (dB)
+slider51:s_att4=5<0.1,200,0.01:log>Band 4 attack (ms)
+slider52:s_rel4=100<5,2000,0.1:log>Band 4 release (ms)
+slider53:s_sc4=0<0,1,1{Internal,External}>Band 4 sidechain
+slider54:s_on5=0<0,1,1{Off,On}>Band 5
+slider55:s_shape5=2<0,6,1{Bell,Low shelf,High shelf,Low cut,High cut,Notch,Tilt}>Band 5 shape
+slider56:s_freq5=8000<20,20000,1:log>Band 5 frequency (Hz)
+slider57:s_gain5=0<-24,24,0.1>Band 5 gain (dB)
+slider58:s_q5=0.71<0.1,30,0.01:log>Band 5 Q
+slider59:s_slope5=1<0,8,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct,Brickwall}>Band 5 slope
+slider60:s_chan5=0<0,4,1{Stereo,Left,Right,Mid,Side}>Band 5 channels
+slider61:s_thr5=-30<-60,0,0.1>Band 5 threshold (dB)
+slider62:s_ratio5=4<1,20,0.01:log>Band 5 ratio
+slider63:s_range5=0<-24,24,0.1>Band 5 range (dB)
+slider64:s_att5=5<0.1,200,0.01:log>Band 5 attack (ms)
+slider65:s_rel5=100<5,2000,0.1:log>Band 5 release (ms)
+slider66:s_sc5=0<0,1,1{Internal,External}>Band 5 sidechain
+slider67:s_on6=0<0,1,1{Off,On}>Band 6
+slider68:s_shape6=4<0,6,1{Bell,Low shelf,High shelf,Low cut,High cut,Notch,Tilt}>Band 6 shape
+slider69:s_freq6=18000<20,20000,1:log>Band 6 frequency (Hz)
+slider70:s_gain6=0<-24,24,0.1>Band 6 gain (dB)
+slider71:s_q6=0.71<0.1,30,0.01:log>Band 6 Q
+slider72:s_slope6=1<0,8,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct,72 dB/oct,96 dB/oct,Brickwall}>Band 6 slope
+slider73:s_chan6=0<0,4,1{Stereo,Left,Right,Mid,Side}>Band 6 channels
+slider74:s_thr6=-30<-60,0,0.1>Band 6 threshold (dB)
+slider75:s_ratio6=4<1,20,0.01:log>Band 6 ratio
+slider76:s_range6=0<-24,24,0.1>Band 6 range (dB)
+slider77:s_att6=5<0.1,200,0.01:log>Band 6 attack (ms)
+slider78:s_rel6=100<5,2000,0.1:log>Band 6 release (ms)
+slider79:s_sc6=0<0,1,1{Internal,External}>Band 6 sidechain
+slider80:s_listen=0<0,1,1{Off,On}>Listen
+slider81:s_look=0<0,10,0.1>Lookahead (ms)
+slider82:s_out=0<-24,24,0.1>Output (dB)
+
+in_pin:left input
+in_pin:right input
+in_pin:sidechain left
+in_pin:sidechain right
+out_pin:left output
+out_pin:right output
+
+@init
+k10 = 10 / log(10);
+db20 = log(10) / 20;
+kn_h = 3;  // half the width of the dynamic bands' soft knee (dB)
+
+// Digital biquad from an analog prototype n(s') / d(s'), s' = s / (2 pi f0), coefficients from s'^0 up
+// (d2 = 0: first order). The poles map exactly (z = e^(sT)); the numerator is fitted so the magnitude
+// equals the analog one at 0 Hz, at Nyquist and, for second order, at f0 (Vicanek's matched method).
+// Bands near Nyquist keep their analog shape instead of being squeezed as with the bilinear transform.
+function bq_design(n0, n1, n2, d0, d1, d2, f0) instance(b0, b1, b2, a1, a2)
+  local(tt, ds, re, im, p1, p2, x, h0, h1, hm, ph0, ph1, ph2, am, bb0, bb1, bb2, ww) (
+  tt = 2 * $pi * f0 / srate;
+  d2 === 0 ? (
+    a1 = -exp(-tt * d0 / d1); a2 = 0;
+  ) : (
+    ds = d1 * d1 - 4 * d0 * d2;
+    ds < 0 ? (
+      re = -tt * d1 / (2 * d2); im = tt * sqrt(-ds) / (2 * d2);
+      a1 = -2 * exp(re) * cos(im); a2 = exp(2 * re);
+    ) : (
+      p1 = tt * (-d1 + sqrt(ds)) / (2 * d2); p2 = tt * (-d1 - sqrt(ds)) / (2 * d2);
+      a1 = -(exp(p1) + exp(p2)); a2 = exp(p1 + p2);
+    );
+  );
+  // analog |H|^2 at 0 Hz and at Nyquist
+  h0 = sqr(n0) / sqr(d0);
+  x = 0.5 * srate / f0;
+  h1 = (sqr(n0 - n2 * x * x) + sqr(n1 * x)) / (sqr(d0 - d2 * x * x) + sqr(d1 * x));
+  bb0 = h0 * sqr(1 + a1 + a2);
+  bb1 = h1 * sqr(1 - a1 + a2);
+  d2 === 0 ? (
+    b0 = 0.5 * (sqrt(bb0) + sqrt(bb1)); b1 = 0.5 * (sqrt(bb0) - sqrt(bb1)); b2 = 0;
+  ) : (
+    hm = sqr(n0 - n2) + sqr(n1);
+    hm /= sqr(d0 - d2) + sqr(d1);
+    ph1 = sqr(sin(0.5 * tt)); ph0 = 1 - ph1; ph2 = 4 * ph0 * ph1;
+    am = sqr(1 + a1 + a2) * ph0 + sqr(1 - a1 + a2) * ph1 - 4 * a2 * ph2;
+    bb2 = (hm * am - bb0 * ph0 - bb1 * ph1) / ph2;
+    ww = 0.5 * (sqrt(bb0) + sqrt(bb1));
+    b0 = 0.5 * (ww + sqrt(max(0, ww * ww + bb2)));
+    b1 = 0.5 * (sqrt(bb0) - sqrt(bb1));
+    b2 = -bb2 / (4 * b0);
+  );
+);
+// The same for a shelf or bell, which the method fits well only when the exactly mapped roots are the
+// less damped ones (a shelf's cut, a bell's boost). When the zeros are the less damped ones, the inverse
+// is designed instead and flipped: a cut is the exact inverse of the boost by the same amount.
+function bq_design_eq(n0, n1, n2, d0, d1, d2, f0) instance(b0, b1, b2, a1, a2) local(t, u, v) (
+  n1 * d2 < d1 * n2 ? (
+    this.bq_design(d0, d1, d2, n0, n1, n2, f0);
+    t = 1 / b0; u = b1; v = b2;
+    b0 = t; b1 = a1 * t; b2 = a2 * t; a1 = u * t; a2 = v * t;
+  ) : (
+    this.bq_design(n0, n1, n2, d0, d1, d2, f0);
+  );
+);
+function sec_scale(s) instance(b0, b1, b2) ( b0 *= s; b1 *= s; b2 *= s; );
+// Notch: the analog poles, with the zeros exactly on the frequency and unity gain at 0 Hz.
+function notch_design(f, q) instance(b0, b1, b2, a1, a2) local(c, g) (
+  this.bq_design(1, 0, 1, 1, 1 / q, 1, f);
+  c = cos(2 * $pi * f / srate);
+  g = (1 + a1 + a2) / (2 - 2 * c);
+  b0 = b2 = g; b1 = -2 * c * g;
+);
+// Butterworth cut sections, second order with Q q or first order; hp: high-pass (low cut), else low-pass.
+function cut2(hp, f, q) ( hp ? this.bq_design(0, 0, 1, 1, 1 / q, 1, f) : this.bq_design(1, 0, 0, 1, 1 / q, 1, f); );
+function cut1(hp, f) ( hp ? this.bq_design(0, 1, 0, 1, 1, 0, f) : this.bq_design(1, 0, 0, 1, 1, 0, f); );
+// Brickwall: a 12th-order elliptic cut (0.01 dB ripple, 100 dB stopband) with -3 dB at the frequency, which
+// reaches -100 dB within three semitones. Bilinear transform warped to the frequency (kk = 1 / tan(pi f / srate)),
+// so the stopband stays under -100 dB up to Nyquist. One section of the analog low-pass, unity at 0 Hz:
+// (wp^2 / wz^2) (s^2 + wz^2) / (s^2 + c s + wp^2); for the high-pass s -> 1/s, unity at Nyquist.
+function ell_sec(hp, kk, wz, wp, c) instance(b0, b1, b2, a1, a2) local(n, a0, g) (
+  hp ? (
+    n = wz * wz * kk * kk; a0 = 1 + c * kk + wp * wp * kk * kk;
+    g = wp * wp / (wz * wz * a0);
+    b0 = b2 = (1 + n) * g; b1 = 2 * (1 - n) * g;
+    a1 = 2 * (1 - wp * wp * kk * kk) / a0; a2 = (1 - c * kk + wp * wp * kk * kk) / a0;
+  ) : (
+    n = wz * wz; a0 = kk * kk + c * kk + wp * wp;
+    g = wp * wp / (n * a0);
+    b0 = b2 = (kk * kk + n) * g; b1 = 2 * (n - kk * kk) * g;
+    a1 = 2 * (wp * wp - kk * kk) / a0; a2 = (kk * kk - c * kk + wp * wp) / a0;
+  );
+);
+
+// One biquad section, run on up to two channels (a and b). The coefficients in use (rb*, ra*) ramp to the
+// latest design (b*, a*) over 16 samples.
+function sec_ramp() instance(b0, b1, b2, a1, a2, rb0, rb1, rb2, ra1, ra2, db0, db1, db2, da1, da2, rn) (
+  db0 = (b0 - rb0) * 0.0625; db1 = (b1 - rb1) * 0.0625; db2 = (b2 - rb2) * 0.0625;
+  da1 = (a1 - ra1) * 0.0625; da2 = (a2 - ra2) * 0.0625; rn = 16;
+);
+function sec_snap() instance(b0, b1, b2, a1, a2, rb0, rb1, rb2, ra1, ra2, rn) (
+  rb0 = b0; rb1 = b1; rb2 = b2; ra1 = a1; ra2 = a2; rn = 0;
+);
+function sec_clear() instance(ax1, ax2, ay1, ay2, bx1, bx2, by1, by2) (
+  ax1 = ax2 = ay1 = ay2 = bx1 = bx2 = by1 = by2 = 0;
+);
+function sec_tick() instance(rb0, rb1, rb2, ra1, ra2, db0, db1, db2, da1, da2, rn) (
+  rn > 0 ? ( rb0 += db0; rb1 += db1; rb2 += db2; ra1 += da1; ra2 += da2; rn -= 1; );
+);
+function sec_a(x) instance(rb0, rb1, rb2, ra1, ra2, ax1, ax2, ay1, ay2) local(y) (
+  y = rb0 * x + rb1 * ax1 + rb2 * ax2 - ra1 * ay1 - ra2 * ay2;
+  ax2 = ax1; ax1 = x; ay2 = ay1; ay1 = y;
+  y;
+);
+function sec_b(x) instance(rb0, rb1, rb2, ra1, ra2, bx1, bx2, by1, by2) local(y) (
+  y = rb0 * x + rb1 * bx1 + rb2 * bx2 - ra1 * by1 - ra2 * by2;
+  bx2 = bx1; bx1 = x; by2 = by1; by1 = y;
+  y;
+);
+
+// Trapezoidal state-variable filter for detection and Listen. ty: 0 band-pass with unity peak, 1 low-pass,
+// 2 high-pass, 3 no filter.
+function svf_set(fc, q, t) instance(k, a1, a2, a3, ty) local(g) (
+  g = tan($pi * min(fc, 0.49 * srate) / srate); k = 1 / q; ty = t;
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+);
+function svf_run(v0) instance(k, a1, a2, a3, ic1, ic2, ty) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  ty === 0 ? k * v1 : ty === 1 ? v2 : ty === 2 ? v0 - k * v1 - v2 : v0;
+);
+function svf_clear() instance(ic1, ic2) ( ic1 = ic2 = 0; );
+// what a shape's detection and Listen pick out: bell and notch their band, low shelf and low cut the lows,
+// high shelf and high cut the highs, tilt everything
+function dtype_of(sh) ( sh === 0 || sh === 5 ? 0 : sh === 1 || sh === 3 ? 1 : sh === 2 || sh === 4 ? 2 : 3; );
+
+// All-pass coefficients of an elliptic half-band filter (Valenzuela and Constantinides): cnt
+// coefficients for a transition band of 0.25 +- tbw of the sample rate, written to dst.
+function agm(a, b) local(t) ( loop(10, t = 0.5 * (a + b); b = sqrt(a * b); a = t; ); a; );
+function halfband_design(dst, cnt, tbw) local(k, q, i, m, num, den, w, x) (
+  k = sqr(tan((1 - 4 * tbw) * $pi / 4));
+  q = exp(-$pi * agm(1, sqrt(1 - k * k)) / agm(1, k));  // nome: exp(-pi K(k') / K(k))
+  i = 1;
+  loop(cnt,
+    num = 0; den = 1; m = 0;
+    loop(10,
+      num += (m & 1 ? -1 : 1) * q ^ (m * (m + 1)) * sin((2 * m + 1) * $pi * i / (2 * cnt + 1));
+      m > 0 ? den += 2 * (m & 1 ? -1 : 1) * q ^ (m * m) * cos(2 * m * $pi * i / (2 * cnt + 1));
+      m += 1;
+    );
+    w = sqr(2 * q ^ 0.25 * num / den);
+    x = sqrt((1 - w * k) * (1 - w / k)) / (1 + w);
+    dst[i - 1] = (1 - x) / (1 + x);
+    i += 1;
+  );
+);
+
+// Peak power: squared magnitude of the analytic signal, from two chains of 6 all-pass sections 90
+// degrees apart from 10 Hz up (the half-band branches shifted by a quarter of the sample rate, the
+// second delayed a sample). The larger of it and the instantaneous square answers onsets at once.
+// A section (c - z^-2) / (1 - c z^-2) only reaches two samples back, so it runs as a one-state section
+// on even and odd samples apart: hpair with the instance e, then with o.
+function hpair(x) instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) local(v, xa, xb) (
+  xa = xb = x;
+  v = xa + hc0 * a0; xa = hc0 * v - a0; a0 = v;   v = xb + hc1 * b0; xb = hc1 * v - b0; b0 = v;
+  v = xa + hc2 * a1; xa = hc2 * v - a1; a1 = v;   v = xb + hc3 * b1; xb = hc3 * v - b1; b1 = v;
+  v = xa + hc4 * a2; xa = hc4 * v - a2; a2 = v;   v = xb + hc5 * b2; xb = hc5 * v - b2; b2 = v;
+  v = xa + hc6 * a3; xa = hc6 * v - a3; a3 = v;   v = xb + hc7 * b3; xb = hc7 * v - b3; b3 = v;
+  v = xa + hc8 * a4; xa = hc8 * v - a4; a4 = v;   v = xb + hc9 * b4; xb = hc9 * v - b4; b4 = v;
+  v = xa + hc10 * a5; xa = hc10 * v - a5; a5 = v; v = xb + hc11 * b5; xb = hc11 * v - b5; b5 = v;
+  ya = xa;
+  xb;
+);
+function hpair_clear() instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) (
+  a0 = a1 = a2 = a3 = a4 = a5 = b0 = b1 = b2 = b3 = b4 = b5 = ya = 0;
+);
+function hpow(x) instance(d1, odd) local(xa, xb, y) (
+  (odd = !odd) ? ( xb = this.o.hpair(x); xa = this.o.ya; ) : ( xb = this.e.hpair(x); xa = this.e.ya; );
+  y = d1; d1 = xb;  // the second chain's extra sample of delay
+  max(x * x, xa * xa + y * y);
+);
+function hpow_clear() instance(d1, odd) ( this.e.hpair_clear(); this.o.hpair_clear(); d1 = odd = 0; );
+
+// A band: up to eight sections in series on the channels it works on (two channels for stereo, else one:
+// left, right, mid or side). A change of shape, slope (of a cut), channels or on/off fades it out over
+// 10 ms, switches and fades it back in. Frequency and Q glide in log steps and gain in dB, through two
+// one-pole stages of 10 ms; the design follows every 16 samples, and the coefficients in use ramp to it
+// sample by sample. A bell, shelf or tilt at 0 dB is skipped and keeps its last inputs, so it continues
+// as if it had been running flat.
+function det_clear() instance(tuned) (
+  this.fa.svf_clear(); this.fb.svf_clear(); this.ha.hpow_clear(); this.hb.hpow_clear();
+  tuned = 0;
+);
+function det_tune() instance(dtype, lf_s, q_s, tuned) local(f, q) (
+  f = exp(lf_s); q = dtype === 0 ? exp(q_s) : 0.7071;
+  this.fa.svf_set(f, q, dtype); this.fb.svf_set(f, q, dtype);
+  tuned = 1;
+);
+function band_design() instance(shape_a, slope_a, lf_s, g_s, q_s, dg) local(f, q, a, k, hp, r, kk) (
+  f = min(exp(lf_s), 0.45 * srate); q = exp(q_s);
+  shape_a <= 2 || shape_a === 6 ? (
+    a = exp((g_s + dg) * db20 * 0.5);  // amplitude ^ 0.5
+    k = a * a;
+    shape_a === 0 ? this.s0.bq_design_eq(1, a / q, 1, 1, 1 / (a * q), 1, f) :
+    shape_a === 1 ? this.s0.bq_design_eq(k, a * sqrt(a) / q, a, 1, sqrt(a) / q, a, f) :
+    shape_a === 2 ? this.s0.bq_design_eq(a, a * sqrt(a) / q, k, a, sqrt(a) / q, 1, f) :
+    ( this.s0.bq_design(a, k, 0, a, 1, 0, f); this.s0.sec_scale(1 / a); );  // tilt: first-order shelf, centred
+  ) : shape_a === 5 ? (
+    this.s0.notch_design(f, q);
+  ) : (
+    // cuts: Butterworth sections, the sharpest last; Q scales it, so Q 0.71 is flat. Brickwall is elliptic.
+    hp = shape_a === 3; r = q * sqrt(2);
+    slope_a === 0 ? this.s0.cut1(hp, f) :
+    slope_a === 1 ? this.s0.cut2(hp, f, q) :
+    slope_a === 2 ? ( this.s0.cut2(hp, f, r); this.s1.cut1(hp, f); ) :
+    slope_a === 3 ? ( this.s0.cut2(hp, f, 0.5412); this.s1.cut2(hp, f, 1.3066 * r); ) :
+    slope_a === 4 ? ( this.s0.cut2(hp, f, 0.5176); this.s1.cut2(hp, f, 0.7071); this.s2.cut2(hp, f, 1.9319 * r); ) :
+    slope_a === 5 ? ( this.s0.cut2(hp, f, 0.5098); this.s1.cut2(hp, f, 0.6013); this.s2.cut2(hp, f, 0.9); this.s3.cut2(hp, f, 2.5629 * r); ) :
+    slope_a === 6 ? ( this.s0.cut2(hp, f, 0.5043); this.s1.cut2(hp, f, 0.5412); this.s2.cut2(hp, f, 0.6302); this.s3.cut2(hp, f, 0.8213); this.s4.cut2(hp, f, 1.3066); this.s5.cut2(hp, f, 3.8306 * r); ) :
+    slope_a === 7 ? ( this.s0.cut2(hp, f, 0.5024); this.s1.cut2(hp, f, 0.5225); this.s2.cut2(hp, f, 0.5669); this.s3.cut2(hp, f, 0.6468); this.s4.cut2(hp, f, 0.7882); this.s5.cut2(hp, f, 1.0607); this.s6.cut2(hp, f, 1.7224); this.s7.cut2(hp, f, 5.1011 * r); ) : (
+      kk = 1 / tan($pi * f / srate);
+      this.s0.ell_sec(hp, kk, 7.0150738478, 0.4441620240, 0.8040658558);
+      this.s1.ell_sec(hp, kk, 2.4867922335, 0.6134542290, 0.6505960107);
+      this.s2.ell_sec(hp, kk, 1.6650328632, 0.7839237610, 0.4434153317);
+      this.s3.ell_sec(hp, kk, 1.3669987246, 0.9006257672, 0.2647031588);
+      this.s4.ell_sec(hp, kk, 1.2397486868, 0.9672076864, 0.1351544878);
+      this.s5.ell_sec(hp, kk, 1.1904781967, 0.9965664164, 0.0409962637);
+    );
+  );
+);
+function secs_clear() (
+  this.s0.sec_clear(); this.s1.sec_clear(); this.s2.sec_clear(); this.s3.sec_clear();
+  this.s4.sec_clear(); this.s5.sec_clear(); this.s6.sec_clear(); this.s7.sec_clear();
+);
+function secs_snap() (
+  this.s0.sec_snap(); this.s1.sec_snap(); this.s2.sec_snap(); this.s3.sec_snap();
+  this.s4.sec_snap(); this.s5.sec_snap(); this.s6.sec_snap(); this.s7.sec_snap();
+);
+function secs_ramp() instance(nsec) (
+  this.s0.sec_ramp();
+  nsec > 1 ? this.s1.sec_ramp(); nsec > 2 ? this.s2.sec_ramp(); nsec > 3 ? this.s3.sec_ramp();
+  nsec > 4 ? this.s4.sec_ramp(); nsec > 5 ? this.s5.sec_ramp(); nsec > 6 ? this.s6.sec_ramp(); nsec > 7 ? this.s7.sec_ramp();
+);
+// jump to the targets, with the coefficients in use at the design
+function band_snap() instance(lf_t, g_t, q_t, lf_m, g_m, q_m, lf_s, g_s, q_s, mv, gshape, byp, dg, dg_d) (
+  lf_m = lf_s = lf_t; g_m = g_s = g_t; q_m = q_s = q_t; mv = 0; dg_d = dg;
+  byp = gshape && g_s + dg === 0;
+  !byp ? (
+    this.band_design();
+    this.secs_snap();
+  );
+);
+// take the settings that need a fade, at the bottom of one
+function band_switch() instance(t_on, t_shape, t_slope, t_ch, on_a, shape_a, slope_a, ch_a, gshape, nsec, dtype, dg, fdir, fd) (
+  on_a = t_on; shape_a = t_shape; slope_a = t_slope; ch_a = t_ch;
+  gshape = shape_a <= 2 || shape_a === 6;
+  // sections per slope: 6 to 96 dB/oct, then Brickwall
+  nsec = shape_a === 3 || shape_a === 4 ? ( slope_a <= 1 ? 1 : slope_a <= 3 ? 2 : slope_a === 4 ? 3 : slope_a === 5 ? 4 :
+    slope_a === 6 ? 6 : slope_a === 7 ? 8 : 6 ) : 1;
+  dtype = dtype_of(shape_a);
+  this.secs_clear();
+  this.det_clear(); dg = 0;
+  this.band_snap();
+  fdir = on_a; fd = 0;
+);
+function band_init() instance(on_a, fdir, fd) ( this.band_switch(); fdir = 0; fd = on_a; );
+function band_set(on, shape, f, g, q, slope, ch, thr, ratio, rng, att, rel, sc)
+  instance(t_on, t_shape, t_slope, t_ch, sc_a, on_a, shape_a, slope_a, ch_a, fdir, lf_t, g_t, q_t, mv,
+    d_thr, d_slope, d_lin, d_rng, d_rs, c_att, c_rel, c_rel16) (
+  t_on = on; t_shape = shape; t_slope = slope; t_ch = ch;
+  lf_t = log(f); g_t = g; q_t = log(q); mv = 1;
+  d_thr = thr; d_slope = 1 - 1 / ratio; d_lin = exp(2 * (thr - kn_h) * db20);
+  d_rng = abs(rng); d_rs = rng < 0 ? -1 : 1;
+  c_att = 1 - exp(-1 / (att * 0.001 * srate));
+  c_rel = 1 - exp(-1 / (rel * 0.001 * srate));
+  c_rel16 = (1 - c_rel) ^ 16;
+  sc !== sc_a ? ( sc_a = sc; this.det_clear(); );
+  on !== on_a || (on && (shape !== shape_a || ch !== ch_a || ((shape === 3 || shape === 4) && slope !== slope_a))) ? fdir = -1;
+);
+// every 16 samples: glides, and a new design when something moved
+function band_step() instance(on_a, mv, lf_t, g_t, q_t, lf_m, g_m, q_m, lf_s, g_s, q_s, gshape, nsec, byp, dg, dg_d, tuned)
+  local(moved) (
+  moved = mv;
+  mv ? (
+    lf_m += (lf_t - lf_m) * c_blk; g_m += (g_t - g_m) * c_blk; q_m += (q_t - q_m) * c_blk;
+    lf_s += (lf_m - lf_s) * c_blk; g_s += (g_m - g_s) * c_blk; q_s += (q_m - q_s) * c_blk;
+    abs(lf_t - lf_s) < 0.001 && abs(g_t - g_s) < 0.001 && abs(q_t - q_s) < 0.001 &&
+    abs(lf_t - lf_m) < 0.001 && abs(g_t - g_m) < 0.001 && abs(q_t - q_m) < 0.001 ? (
+      lf_m = lf_s = lf_t; g_m = g_s = g_t; q_m = q_s = q_t; mv = 0;
+    );
+    tuned ? this.det_tune();
+  );
+  on_a ? (
+    gshape ? (
+      moved || dg !== dg_d ? (
+        dg_d = dg;
+        g_s + dg === 0 ? ( byp = 1; ) : (
+          this.band_design();
+          byp ? (
+            this.s0.ay1 = this.s0.ax1; this.s0.ay2 = this.s0.ax2; this.s0.by1 = this.s0.bx1; this.s0.by2 = this.s0.bx2;
+            this.s0.sec_snap(); byp = 0;
+          ) : this.s0.sec_ramp();
+        );
+      );
+    ) : moved ? (
+      this.band_design();
+      this.secs_ramp();
+    );
+  );
+);
+// Dynamic gain (dB) of a bell, shelf or tilt with a range: from the peak power of its own frequency range,
+// in the track or in channels 3-4 (the louder channel), past the threshold through a soft knee, at most the
+// range. Moving away from 0 dB takes the attack time, moving back (or across it) the release time.
+function band_det() instance(on_a, gshape, d_rng, d_slope, dg, tuned, sc_a, ch_a, d_lin, d_thr, d_rs, c_att, c_rel)
+  local(p, t, o) (
+  on_a && gshape && ((d_rng > 0 && d_slope > 0) || dg !== 0) ? (
+    !tuned ? this.det_tune();
+    p = sc_a ? max(this.ha.hpow(this.fa.svf_run(i2)), this.hb.hpow(this.fb.svf_run(i3))) : (
+      ch_a === 0 ? max(this.ha.hpow(this.fa.svf_run(i0)), this.hb.hpow(this.fb.svf_run(i1))) :
+      this.ha.hpow(this.fa.svf_run(ch_a === 1 ? i0 : ( ch_a === 2 ? i1 : ( ch_a === 3 ? 0.5 * (i0 + i1) : 0.5 * (i0 - i1) ) )));
+    );
+    p > d_lin ? (
+      o = k10 * log(p) - d_thr;
+      t = min(d_rng, o >= kn_h ? d_slope * o : d_slope * sqr(o + kn_h) / (4 * kn_h)) * d_rs;
+    ) : t = 0;
+    t * dg >= 0 && abs(t) > abs(dg) ? (
+      dg += (t - dg) * c_att;
+    ) : (
+      dg += (t - dg) * c_rel;
+      t === 0 && abs(dg) < 0.000001 ? dg = 0;
+    );
+  ) : tuned ? this.det_clear();
+);
+// every 16 samples while the plugin sleeps: the release goes on as it would on silence, and a pending
+// switch happens at once
+function band_quiet() instance(dg, fdir, fd, on_a, c_rel16) (
+  dg !== 0 ? ( dg *= c_rel16; abs(dg) < 0.000001 ? dg = 0; );
+  fdir !== 0 ? ( fdir < 0 ? this.band_switch(); fdir = 0; fd = on_a; );
+);
+// the band on xl and xr
+function band_run() instance(on_a, fdir, fd, ch_a, nsec, byp) local(a, b, m, s, ya, yb, w) (
+  fdir !== 0 ? (
+    fdir < 0 ? (
+      (fd -= c_bfade) <= 0 ? ( fd = 0; this.band_switch(); );
+    ) : (
+      (fd += c_bfade) >= 1 ? ( fd = 1; fdir = 0; );
+    );
+  );
+  on_a ? (
+    ch_a === 0 ? ( a = xl; b = xr; ) : ch_a === 1 ? a = xl : ch_a === 2 ? a = xr : (
+      m = 0.5 * (xl + xr); s = 0.5 * (xl - xr);
+      a = ch_a === 3 ? m : s;
+    );
+    byp ? (
+      this.s0.ax2 = this.s0.ax1; this.s0.ax1 = a; this.s0.bx2 = this.s0.bx1; this.s0.bx1 = b;
+    ) : (
+      this.s0.sec_tick(); ya = this.s0.sec_a(a); ch_a === 0 ? ( yb = this.s0.sec_b(b); );
+      nsec > 1 ? (
+        this.s1.sec_tick(); ya = this.s1.sec_a(ya); ch_a === 0 ? ( yb = this.s1.sec_b(yb); );
+        nsec > 2 ? (
+          this.s2.sec_tick(); ya = this.s2.sec_a(ya); ch_a === 0 ? ( yb = this.s2.sec_b(yb); );
+          nsec > 3 ? (
+            this.s3.sec_tick(); ya = this.s3.sec_a(ya); ch_a === 0 ? ( yb = this.s3.sec_b(yb); );
+            nsec > 4 ? (
+              this.s4.sec_tick(); ya = this.s4.sec_a(ya); ch_a === 0 ? ( yb = this.s4.sec_b(yb); );
+              nsec > 5 ? (
+                this.s5.sec_tick(); ya = this.s5.sec_a(ya); ch_a === 0 ? ( yb = this.s5.sec_b(yb); );
+                nsec > 6 ? (
+                  this.s6.sec_tick(); ya = this.s6.sec_a(ya); ch_a === 0 ? ( yb = this.s6.sec_b(yb); );
+                  nsec > 7 ? (
+                    this.s7.sec_tick(); ya = this.s7.sec_a(ya); ch_a === 0 ? ( yb = this.s7.sec_b(yb); );
+                  );
+                );
+              );
+            );
+          );
+        );
+      );
+      fdir !== 0 ? (
+        w = 0.5 - 0.5 * cos($pi * fd);
+        ya = a + (ya - a) * w; yb = b + (yb - b) * w;
+      );
+      ch_a === 0 ? ( xl = ya; xr = yb; ) : ch_a === 1 ? xl = ya : ch_a === 2 ? xr = ya :
+      ch_a === 3 ? ( xl = ya + s; xr = ya - s; ) : ( xl = m + ya; xr = m - ya; );
+    );
+  );
+);
+
+function bands_set() (
+  bd1.band_set(s_on1, s_shape1, s_freq1, s_gain1, s_q1, s_slope1, s_chan1, s_thr1, s_ratio1, s_range1, s_att1, s_rel1, s_sc1);
+  bd2.band_set(s_on2, s_shape2, s_freq2, s_gain2, s_q2, s_slope2, s_chan2, s_thr2, s_ratio2, s_range2, s_att2, s_rel2, s_sc2);
+  bd3.band_set(s_on3, s_shape3, s_freq3, s_gain3, s_q3, s_slope3, s_chan3, s_thr3, s_ratio3, s_range3, s_att3, s_rel3, s_sc3);
+  bd4.band_set(s_on4, s_shape4, s_freq4, s_gain4, s_q4, s_slope4, s_chan4, s_thr4, s_ratio4, s_range4, s_att4, s_rel4, s_sc4);
+  bd5.band_set(s_on5, s_shape5, s_freq5, s_gain5, s_q5, s_slope5, s_chan5, s_thr5, s_ratio5, s_range5, s_att5, s_rel5, s_sc5);
+  bd6.band_set(s_on6, s_shape6, s_freq6, s_gain6, s_q6, s_slope6, s_chan6, s_thr6, s_ratio6, s_range6, s_att6, s_rel6, s_sc6);
+);
+// the settings of band i (0-5) in sh_*
+function band_get(i) (
+  i === 0 ? ( sh_shape = bd1.t_shape; sh_ch = bd1.t_ch; sh_sc = bd1.sc_a; sh_lf = bd1.lf_s; sh_q = bd1.q_s;
+  ) : i === 1 ? ( sh_shape = bd2.t_shape; sh_ch = bd2.t_ch; sh_sc = bd2.sc_a; sh_lf = bd2.lf_s; sh_q = bd2.q_s;
+  ) : i === 2 ? ( sh_shape = bd3.t_shape; sh_ch = bd3.t_ch; sh_sc = bd3.sc_a; sh_lf = bd3.lf_s; sh_q = bd3.q_s;
+  ) : i === 3 ? ( sh_shape = bd4.t_shape; sh_ch = bd4.t_ch; sh_sc = bd4.sc_a; sh_lf = bd4.lf_s; sh_q = bd4.q_s;
+  ) : i === 4 ? ( sh_shape = bd5.t_shape; sh_ch = bd5.t_ch; sh_sc = bd5.sc_a; sh_lf = bd5.lf_s; sh_q = bd5.q_s;
+  ) : i === 5 ? ( sh_shape = bd6.t_shape; sh_ch = bd6.t_ch; sh_sc = bd6.sc_a; sh_lf = bd6.lf_s; sh_q = bd6.q_s;
+  );
+);
+
+// Listen: the shown band's detection filter on its source, as left and right (one channel's source on both).
+// Its settings are taken at the bottom of a fade.
+function listen_key() (
+  band_get(s_show);
+  ls_key = s_listen ? 1 + s_show + 8 * sh_shape + 64 * sh_ch + 512 * sh_sc : 0;
+);
+function listen_tune() local(q) (
+  band_get(ls_band);
+  q = ls_dtype === 0 ? exp(sh_q) : 0.7071;
+  lsa.svf_set(exp(sh_lf), q, ls_dtype); lsb.svf_set(exp(sh_lf), q, ls_dtype);
+);
+function listen_latch() (
+  ls_key_a = ls_key; ls_on = s_listen; ls_band = s_show;
+  band_get(ls_band);
+  ls_dtype = dtype_of(sh_shape); ls_ch = sh_ch; ls_sc = sh_sc;
+  lsa.svf_clear(); lsb.svf_clear();
+  listen_tune();
+);
+function listen_run() (
+  ls_sc || ls_ch === 0 ? (
+    xl = lsa.svf_run(ls_sc ? i2 : i0); xr = lsb.svf_run(ls_sc ? i3 : i1);
+  ) : (
+    xl = xr = lsa.svf_run(ls_ch === 1 ? i0 : ( ls_ch === 2 ? i1 : ( ls_ch === 3 ? 0.5 * (i0 + i1) : 0.5 * (i0 - i1) ) ));
+  );
+);
+
+// memory: lookahead delay 2 x 2048, then the half-band design
+dl_b = 0; dr_b = 2048; coef_b = 4096;
+halfband_design(coef_b, 12, 10 / srate);
+hc0 = coef_b[0]; hc1 = coef_b[1]; hc2 = coef_b[2]; hc3 = coef_b[3]; hc4 = coef_b[4]; hc5 = coef_b[5];
+hc6 = coef_b[6]; hc7 = coef_b[7]; hc8 = coef_b[8]; hc9 = coef_b[9]; hc10 = coef_b[10]; hc11 = coef_b[11];
+c_blk = 1 - exp(-16 / (0.01 * srate));
+c_sm = 1 - exp(-1 / (0.01 * srate));
+c_bfade = 1 / (0.01 * srate);
+c_fade = 1 / (0.005 * srate);
+
+bands_set();
+bd1.band_init(); bd2.band_init(); bd3.band_init(); bd4.band_init(); bd5.band_init(); bd6.band_init();
+og = og_m = og_t = exp(s_out * db20);
+look_t = lsamp = min(floor(s_look * 0.001 * srate + 0.5), 2047);
+listen_key(); listen_latch();
+fade = fade_p = 1; fade_dir = 0;
+dpos = 0; blk = 0; qz = 0;
+
+@slider
+bands_set();
+sh_v = s_show === 0; sh_g = s_shape1 <= 2 || s_shape1 === 6; sh_c = s_shape1 === 3 || s_shape1 === 4;
+slider_show(s_on1, sh_v); slider_show(s_shape1, sh_v); slider_show(s_freq1, sh_v); slider_show(s_gain1, sh_v && sh_g);
+slider_show(s_q1, sh_v && s_shape1 !== 6 && !(sh_c && (s_slope1 === 0 || s_slope1 === 8))); slider_show(s_slope1, sh_v && sh_c); slider_show(s_chan1, sh_v);
+slider_show(s_thr1, sh_v && sh_g); slider_show(s_ratio1, sh_v && sh_g); slider_show(s_range1, sh_v && sh_g);
+slider_show(s_att1, sh_v && sh_g); slider_show(s_rel1, sh_v && sh_g); slider_show(s_sc1, sh_v && sh_g);
+sh_v = s_show === 1; sh_g = s_shape2 <= 2 || s_shape2 === 6; sh_c = s_shape2 === 3 || s_shape2 === 4;
+slider_show(s_on2, sh_v); slider_show(s_shape2, sh_v); slider_show(s_freq2, sh_v); slider_show(s_gain2, sh_v && sh_g);
+slider_show(s_q2, sh_v && s_shape2 !== 6 && !(sh_c && (s_slope2 === 0 || s_slope2 === 8))); slider_show(s_slope2, sh_v && sh_c); slider_show(s_chan2, sh_v);
+slider_show(s_thr2, sh_v && sh_g); slider_show(s_ratio2, sh_v && sh_g); slider_show(s_range2, sh_v && sh_g);
+slider_show(s_att2, sh_v && sh_g); slider_show(s_rel2, sh_v && sh_g); slider_show(s_sc2, sh_v && sh_g);
+sh_v = s_show === 2; sh_g = s_shape3 <= 2 || s_shape3 === 6; sh_c = s_shape3 === 3 || s_shape3 === 4;
+slider_show(s_on3, sh_v); slider_show(s_shape3, sh_v); slider_show(s_freq3, sh_v); slider_show(s_gain3, sh_v && sh_g);
+slider_show(s_q3, sh_v && s_shape3 !== 6 && !(sh_c && (s_slope3 === 0 || s_slope3 === 8))); slider_show(s_slope3, sh_v && sh_c); slider_show(s_chan3, sh_v);
+slider_show(s_thr3, sh_v && sh_g); slider_show(s_ratio3, sh_v && sh_g); slider_show(s_range3, sh_v && sh_g);
+slider_show(s_att3, sh_v && sh_g); slider_show(s_rel3, sh_v && sh_g); slider_show(s_sc3, sh_v && sh_g);
+sh_v = s_show === 3; sh_g = s_shape4 <= 2 || s_shape4 === 6; sh_c = s_shape4 === 3 || s_shape4 === 4;
+slider_show(s_on4, sh_v); slider_show(s_shape4, sh_v); slider_show(s_freq4, sh_v); slider_show(s_gain4, sh_v && sh_g);
+slider_show(s_q4, sh_v && s_shape4 !== 6 && !(sh_c && (s_slope4 === 0 || s_slope4 === 8))); slider_show(s_slope4, sh_v && sh_c); slider_show(s_chan4, sh_v);
+slider_show(s_thr4, sh_v && sh_g); slider_show(s_ratio4, sh_v && sh_g); slider_show(s_range4, sh_v && sh_g);
+slider_show(s_att4, sh_v && sh_g); slider_show(s_rel4, sh_v && sh_g); slider_show(s_sc4, sh_v && sh_g);
+sh_v = s_show === 4; sh_g = s_shape5 <= 2 || s_shape5 === 6; sh_c = s_shape5 === 3 || s_shape5 === 4;
+slider_show(s_on5, sh_v); slider_show(s_shape5, sh_v); slider_show(s_freq5, sh_v); slider_show(s_gain5, sh_v && sh_g);
+slider_show(s_q5, sh_v && s_shape5 !== 6 && !(sh_c && (s_slope5 === 0 || s_slope5 === 8))); slider_show(s_slope5, sh_v && sh_c); slider_show(s_chan5, sh_v);
+slider_show(s_thr5, sh_v && sh_g); slider_show(s_ratio5, sh_v && sh_g); slider_show(s_range5, sh_v && sh_g);
+slider_show(s_att5, sh_v && sh_g); slider_show(s_rel5, sh_v && sh_g); slider_show(s_sc5, sh_v && sh_g);
+sh_v = s_show === 5; sh_g = s_shape6 <= 2 || s_shape6 === 6; sh_c = s_shape6 === 3 || s_shape6 === 4;
+slider_show(s_on6, sh_v); slider_show(s_shape6, sh_v); slider_show(s_freq6, sh_v); slider_show(s_gain6, sh_v && sh_g);
+slider_show(s_q6, sh_v && s_shape6 !== 6 && !(sh_c && (s_slope6 === 0 || s_slope6 === 8))); slider_show(s_slope6, sh_v && sh_c); slider_show(s_chan6, sh_v);
+slider_show(s_thr6, sh_v && sh_g); slider_show(s_ratio6, sh_v && sh_g); slider_show(s_range6, sh_v && sh_g);
+slider_show(s_att6, sh_v && sh_g); slider_show(s_rel6, sh_v && sh_g); slider_show(s_sc6, sh_v && sh_g);
+og_t = exp(s_out * db20);
+look_t = min(floor(s_look * 0.001 * srate + 0.5), 2047);
+listen_key();
+ls_key !== ls_key_a || look_t !== lsamp ? fade_dir = -1;
+// sleeps once the inputs are silent (under -200 dBFS: REAPER adds about 1e-16 to every input sample) and the
+// output has stayed under -160 dBFS for 50 ms and the lookahead
+quiet_n = max(floor(0.05 * srate), look_t + 1);
+pdc_bot_ch = 0; pdc_top_ch = 2; pdc_delay = look_t;
+
+@sample
+i0 = spl0; i1 = spl1; i2 = spl2; i3 = spl3;
+// a change of lookahead or of what Listen plays fades out, switches and fades back in (raised cosine,
+// 5 ms each way)
+fade_dir !== 0 ? (
+  fade_dir < 0 ? (
+    (fade_p -= c_fade) <= 0 ? ( fade_p = 0; fade_dir = 1; lsamp = look_t; listen_latch(); );
+  ) : (
+    (fade_p += c_fade) >= 1 ? ( fade_p = 1; fade_dir = 0; );
+  );
+  fade = 0.5 - 0.5 * cos($pi * fade_p);
+);
+silent = abs(i0) < 0.0000000001 && abs(i1) < 0.0000000001 && abs(i2) < 0.0000000001 && abs(i3) < 0.0000000001;
+!silent ? qz = 0;
+qz < quiet_n ? (
+  (blk -= 1) <= 0 ? (
+    blk = 16;
+    bd1.band_step(); bd2.band_step(); bd3.band_step(); bd4.band_step(); bd5.band_step(); bd6.band_step();
+    ls_on ? listen_tune();
+  );
+  bd1.band_det(); bd2.band_det(); bd3.band_det(); bd4.band_det(); bd5.band_det(); bd6.band_det();
+
+  // the input delayed by the lookahead
+  dl_b[dpos] = i0; dr_b[dpos] = i1;
+  j = (dpos - lsamp) & 2047;
+  xl = dl_b[j]; xr = dr_b[j];
+  dpos = (dpos + 1) & 2047;
+
+  bd1.band_run(); bd2.band_run(); bd3.band_run(); bd4.band_run(); bd5.band_run(); bd6.band_run();
+  // Output glides through two one-pole stages of 10 ms
+  og !== og_t ? (
+    og_m += (og_t - og_m) * c_sm; og += (og_m - og) * c_sm;
+    abs(og_t - og) < 0.000001 * og_t && abs(og_t - og_m) < 0.000001 * og_t ? og = og_m = og_t;
+  );
+  og !== 1 ? ( xl *= og; xr *= og; );
+  ls_on ? listen_run();
+  fade_dir !== 0 ? ( xl *= fade; xr *= fade; );
+  silent && abs(xl) < 0.00000001 && abs(xr) < 0.00000001 ? qz += 1 : qz = 0;
+  spl0 = xl; spl1 = xr;
+) : (
+  // asleep: settings keep gliding, so the first sound after the silence is not affected
+  (blk -= 1) <= 0 ? (
+    blk = 16;
+    bd1.band_quiet(); bd2.band_quiet(); bd3.band_quiet(); bd4.band_quiet(); bd5.band_quiet(); bd6.band_quiet();
+    bd1.band_step(); bd2.band_step(); bd3.band_step(); bd4.band_step(); bd5.band_step(); bd6.band_step();
+  );
+  og = og_m = og_t;
+  spl0 = spl1 = 0;
+);
