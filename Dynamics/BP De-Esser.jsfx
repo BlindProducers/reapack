@@ -1,0 +1,349 @@
+desc:BP De-Esser
+author: Blind Producers
+version: 1.0
+tags: de-esser deesser sibilance vocal dialogue dynamics
+changelog:
+  Initial release
+about:
+  A de-esser for vocals and dialogue with three modes.
+  - Wideband and Split band turn the whole signal, or only the sibilance band, down while sibilance is over a threshold. Relative detection measures the band against the voice under it, so one threshold suits loud and quiet takes. Up to 10 ms of lookahead.
+  - Separate splits the voice into a sibilance layer and the rest, which add back up to the input, and sets a level for each, with no threshold. A compressor and a tone control work on the sibilance alone, and a high shelf brightens the rest without bringing the sibilance back.
+  - Separate has 32 ms of latency at 48 kHz, which REAPER compensates.
+
+slider1:s_mode=1<0,2,1{Wideband,Split band,Separate}>Mode
+slider2:s_thr=0<-60,20,0.1>Threshold (dB)
+slider3:s_range=10<0,30,0.1>Range (dB)
+slider4:s_lo=5000<1000,16000,1:log>Band low (Hz)
+slider5:s_hi=20000<2000,20000,1:log>Band high (Hz)
+slider6:s_det=0<0,1,1{Relative,Absolute}>Detection
+slider7:s_look=3<0,10,0.1>Lookahead (ms)
+slider8:s_rel=60<5,500,1:log>Release (ms)
+slider9:s_listen=0<0,2,1{Off,Detection band,Removed}>Listen
+slider10:s_slev=-6<-60,12,0.1>Sibilance level (dB)
+slider11:s_rlev=0<-24,12,0.1>Rest level (dB)
+slider12:s_sens=50<0,100,0.1>Sensitivity (%)
+slider13:s_tone=0<-6,6,0.1>Sibilance tone (dB/oct)
+slider14:s_sthr=0<-60,0,0.1>Sibilance threshold (dB)
+slider15:s_shelf=0<0,12,0.1>Rest high shelf (dB)
+slider16:s_shelff=8000<2000,16000,1:log>Rest shelf frequency (Hz)
+slider17:s_solo=0<0,2,1{Off,Sibilance,Rest}>Solo
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// ---- helpers -------------------------------------------------------------
+function alloc(n) ( mtop += n; mtop - n; );
+
+// Trapezoidal state-variable filter (low-pass, high-pass).
+function svf_set(fc, q) instance(k, a1, a2, a3) local(g) (
+  g = tan($pi * fc / srate); k = 1 / q;
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+);
+function svf_clear() instance(ic1, ic2) ( ic1 = ic2 = 0; );
+function svf_hp(v0) instance(k, a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v0 - k * v1 - v2;
+);
+function svf_lp(v0) instance(a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v2;
+);
+// High shelves of the Split band mode. Their coefficients are shared by both channels and set per
+// sample from the gain reduction: lo_* cuts above Band low, hi_* restores above Band high.
+function shelf_lo(v0) instance(ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = lo_a1 * ic1 + lo_a2 * v3; v2 = ic2 + lo_a2 * ic1 + lo_a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  lo_m0 * v0 + lo_m1 * v1 + lo_m2 * v2;
+);
+function shelf_hi(v0) instance(ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = hi_a1 * ic1 + hi_a2 * v3; v2 = ic2 + hi_a2 * ic1 + hi_a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  hi_m0 * v0 + hi_m1 * v1 + hi_m2 * v2;
+);
+function set_shelves(gr) local(a, sq, g) (
+  a = exp(-gr * db20 * 0.5); sq = sqrt(a);
+  g = t_lo * sq; lo_a1 = 1 / (1 + g * (g + sh_k)); lo_a2 = g * lo_a1; lo_a3 = g * lo_a2;
+  lo_m0 = a * a; lo_m1 = sh_k * (1 - a) * a; lo_m2 = 1 - a * a;
+  a = 1 / a; sq = 1 / sq;
+  g = t_hi * sq; hi_a1 = 1 / (1 + g * (g + sh_k)); hi_a2 = g * hi_a1; hi_a3 = g * hi_a2;
+  hi_m0 = a * a; hi_m1 = sh_k * (1 - a) * a; hi_m2 = 1 - a * a;
+);
+// Gain reduction (dB) for a level over threshold: 4:1 with a 6 dB soft knee.
+function knee(over) ( over <= -3 ? 0 : over >= 3 ? 0.75 * over : 0.0625 * sqr(over + 3); );
+
+// ---- constants -----------------------------------------------------------
+k10 = 10 / log(10);
+db20 = log(10) / 20;
+tiny = 0.000000000001;
+sh_k = sqrt(2);
+
+// Separate mode: STFT with Hann windows at 75 % overlap, the same frame time at every rate.
+fftn = srate > 100000 ? 4096 : srate > 50000 ? 2048 : 1024;
+hop = fftn / 4;
+nbins = fftn / 2;
+ahead = 2;   // frames the detection looks ahead of the frame being processed
+behind = 4;  // frames a detected sibilant keeps fading out over
+sep_lat = fftn + ahead * hop;
+inmask = 2 * fftn - 1;
+olmask = fftn - 1;
+pnorm = 1 / (0.75 * fftn * fftn);  // bin power -> mean square of the frame
+binhz = srate / fftn;
+kv0 = ceil(100 / binhz); kv1 = floor(2000 / binhz);
+ks0 = ceil(3000 / binhz); ks1 = min(floor(16000 / binhz), nbins - 1);
+kw0 = floor(1200 / binhz);
+ref_up = 1 - exp(-hop / srate / 0.015);  // the voice spectrum is learnt over 15 ms
+ref_fall = 10 * hop / srate;      // voice level reference falls 10 dB/s
+crel = exp(-hop / srate / 0.05);  // sibilance compressor release, 50 ms
+
+// ---- memory: FFT buffers first (an FFT buffer must not cross a 65536-item boundary) ----
+mtop = 0;
+wl_b = alloc(4096); wr_b = alloc(4096);
+win_b = alloc(4096); wsq_b = alloc(4096); wsyn_b = alloc(4096);
+wtab_b = alloc(2050); ttab_b = alloc(2050); htab_b = alloc(2050); kern_b = alloc(16);
+state_b = mtop;  // everything from here on is cleared by reset_dsp()
+inl_b = alloc(8192); inr_b = alloc(8192);
+oll_b = alloc(4096); olr_b = alloc(4096);
+pstride = 2050;
+pow_b = alloc(8 * pstride);
+avg_b = alloc(2051); ref_b = alloc(2051); msk_b = alloc(2050);
+praw_b = alloc(16); evr_b = alloc(16);
+dll_b = alloc(2048); dlr_b = alloc(2048);
+
+i = 0;
+loop(fftn,
+  w = 0.5 - 0.5 * cos(2 * $pi * i / fftn);
+  win_b[i] = w;
+  wsq_b[i] = w * w / 1.5;            // Hann^2 at 75 % overlap sums to 1.5
+  wsyn_b[i] = w / (1.5 * 2 * fftn);  // fft_real -> ifft_real scales by 2N
+  i += 1;
+);
+k = 0;
+loop(nbins + 1,
+  x = min(max(log(max(k * binhz, 1) / 1200) / log(2500 / 1200), 0), 1);
+  wtab_b[k] = 0.5 - 0.5 * cos($pi * x);  // sibilance layer: none below 1.2 kHz, all above 2.5 kHz
+  k += 1;
+);
+j = 0;
+loop(behind + ahead + 1,
+  d = j - behind;
+  kern_b[j] = d < 0 ? 0.5 + 0.5 * cos($pi * d / (behind + 1)) : d > 0 ? 0.5 + 0.5 * cos($pi * d / (ahead + 1)) : 1;
+  j += 1;
+);
+
+function reset_dsp() (
+  memset(state_b, 0, mtop - state_b);
+  wpos = hcount = 0; fidx = 16; lref = -120; cgr = 0; ev_ref = 0;
+  env = renv = lenv = 0; grs = 0; grs_last = -1; hold = 0; dpos = 0;
+  sc_l1.svf_clear(); sc_l2.svf_clear(); sc_l3.svf_clear();
+  sc_r1.svf_clear(); sc_r2.svf_clear(); sc_r3.svf_clear();
+  ref_lp.svf_clear();
+  shl_lo.svf_clear(); shr_lo.svf_clear(); shl_hi.svf_clear(); shr_hi.svf_clear();
+);
+
+// ---- Separate mode frame -------------------------------------------------
+// Runs every hop samples. Analyses the newest frame, then rebuilds the frame "ahead" frames older
+// from its sibilance mask, so a sibilant fades in before it starts.
+function sep_frame() local(tl, i, j, p, k, v, w, pb, pu, pn, et, ev, ex, sc, lt, ls, q, gt, u, a, a1, a2, a3,
+                           m, esb, tgr, gs, gr, g) (
+  tl = (wpos - 1) & inmask;
+
+  // detection: mid of the newest frame
+  j = (tl - fftn + 1) & inmask; i = 0;
+  loop(fftn, wl_b[i] = (inl_b[j] + inr_b[j]) * 0.5 * win_b[i]; i += 1; j = (j + 1) & inmask; );
+  fft_real(wl_b, fftn); fft_permute(wl_b, nbins);
+  pb = pow_b + (fidx & 7) * pstride;
+  pb[0] = sqr(wl_b[0]) * pnorm; pb[nbins] = sqr(wl_b[1]) * pnorm;
+  et = 0; k = 1;
+  loop(nbins - 1, v = (sqr(wl_b[2 * k]) + sqr(wl_b[2 * k + 1])) * pnorm; pb[k] = v; et += v; k += 1; );
+  ev = 0; k = kv0; loop(kv1 - kv0 + 1, ev += pb[k]; k += 1; );
+  evr_b[fidx & 15] = ev;
+  // 3-16 kHz power the voice spectrum does not explain. The learnt spectrum is scaled by how much
+  // of the voice is still there, so it fades when a vowel stops at a sibilant.
+  sc = 2 * min(1, ev / (ev_ref + tiny));
+  ex = 0; k = ks0; loop(ks1 - ks0 + 1, ex += max(0, pb[k] - sc * ref_b[k]); k += 1; );
+  lt = log(et + tiny) * k10;
+  lt > lref ? lref = lt : lref -= ref_fall;
+  ls = log(ex + tiny) * k10;
+  // sibilant when that power outweighs the voice band, and is not far below the voice level
+  q = min(max((ls - log(ev + tiny) * k10 - r0 + 4) / 8, 0), 1);
+  gt = min(max((ls - lref + gdepth) / 6, 0), 1);
+  praw_b[fidx & 15] = q * q * (3 - 2 * q) * gt;
+
+  u = fidx - ahead;  // the frame to rebuild
+  fidx += 1;
+  // learn the voice spectrum from frame u when no sibilant is in it or in the frames after it
+  pn = 0; j = 0; loop(ahead + 1, pn = max(pn, praw_b[(u + j) & 15]); j += 1; );
+  a = ref_up * (1 - min(2 * pn, 1));
+  a > 0 ? (
+    a2 = pow_b + (u & 7) * pstride;
+    k = kw0; loop(nbins - kw0 + 1, ref_b[k] += (a2[k] - ref_b[k]) * a; k += 1; );
+    ev_ref += (evr_b[u & 15] - ev_ref) * a;
+  );
+  // fade in before and out after detected frames
+  pu = 0; j = 0;
+  loop(behind + ahead + 1, pu = max(pu, praw_b[(u - behind + j) & 15] * kern_b[j]); j += 1; );
+  pu < 0.0001 ? pu = 0;
+
+  pu > 0 ? (
+    // sibilance mask: the share of each bin's power above the voice spectrum, both smoothed over
+    // 3 frames and 3 bins
+    a1 = pow_b + ((u - 1) & 7) * pstride; a2 = pow_b + (u & 7) * pstride; a3 = pow_b + ((u + 1) & 7) * pstride;
+    k = kw0 - 1; loop(nbins - kw0 + 2, avg_b[k] = a1[k] + a2[k] + a3[k]; k += 1; );
+    sc = 3 * min(1, (evr_b[(u - 1) & 15] + evr_b[u & 15] + evr_b[(u + 1) & 15]) / (3 * ev_ref + tiny));
+    k = kw0;
+    loop(nbins - kw0 + 1,
+      v = sc * (ref_b[k - 1] + ref_b[k] + ref_b[k + 1]) / (avg_b[k - 1] + avg_b[k] + avg_b[k + 1] + tiny);
+      msk_b[k] = pu * wtab_b[k] * max(0, 1 - v);
+      k += 1;
+    );
+    // sibilance compressor, on the layer's level after the tone control
+    esb = 0; k = kw0;
+    loop(nbins - kw0 + 1, v = msk_b[k] * ttab_b[k]; esb += v * v * a2[k]; k += 1; );
+    tgr = knee(log(esb + tiny) * k10 - s_sthr);
+  ) : tgr = 0;
+  cgr = tgr > cgr ? tgr : tgr + (cgr - tgr) * crel;
+  cgr < 0.0001 ? cgr = 0;
+
+  gs = s_solo === 2 ? 0 : g_sib * exp(-cgr * db20);
+  gr = s_solo === 1 ? 0 : g_rest;
+  pu === 0 && s_solo === 1 ? (
+    0;  // sibilance solo between sibilants: silence
+  ) : pu === 0 && rest_ident ? (
+    // nothing to change: overlap-add the windowed input, which rebuilds it exactly
+    j = (tl - ahead * hop - fftn + 1) & inmask; i = 0; p = (tl + 1) & olmask;
+    loop(fftn,
+      w = wsq_b[i]; oll_b[p] += inl_b[j] * w; olr_b[p] += inr_b[j] * w;
+      i += 1; j = (j + 1) & inmask; p = (p + 1) & olmask;
+    );
+  ) : (
+    j = (tl - ahead * hop - fftn + 1) & inmask; i = 0;
+    loop(fftn, w = win_b[i]; wl_b[i] = inl_b[j] * w; wr_b[i] = inr_b[j] * w; i += 1; j = (j + 1) & inmask; );
+    fft_real(wl_b, fftn); fft_permute(wl_b, nbins);
+    fft_real(wr_b, fftn); fft_permute(wr_b, nbins);
+    // DC is below the sibilance range; Nyquist sits in slot 1
+    g = gr * htab_b[0]; wl_b[0] *= g; wr_b[0] *= g;
+    m = msk_b[nbins]; g = gs * ttab_b[nbins] * m + gr * htab_b[nbins] * (1 - m); wl_b[1] *= g; wr_b[1] *= g;
+    k = 1;
+    loop(nbins - 1,
+      m = msk_b[k];
+      g = gs * ttab_b[k] * m + gr * htab_b[k] * (1 - m);
+      wl_b[2 * k] *= g; wl_b[2 * k + 1] *= g; wr_b[2 * k] *= g; wr_b[2 * k + 1] *= g;
+      k += 1;
+    );
+    fft_ipermute(wl_b, nbins); ifft_real(wl_b, fftn);
+    fft_ipermute(wr_b, nbins); ifft_real(wr_b, fftn);
+    i = 0; p = (tl + 1) & olmask;
+    loop(fftn, w = wsyn_b[i]; oll_b[p] += wl_b[i] * w; olr_b[p] += wr_b[i] * w; i += 1; p = (p + 1) & olmask; );
+  );
+);
+
+ca_env = 1 - exp(-1 / (0.00005 * srate));
+cr_env = 1 - exp(-1 / (0.005 * srate));
+ca_ref = 1 - exp(-1 / (0.005 * srate));
+cr_ref = 1 - exp(-1 / (0.03 * srate));
+cr_long = 1 - exp(-1 / (3 * srate));
+
+reset_dsp();
+mode_last = s_mode;
+tone_last = -1000;  // the tone and shelf tables depend on the sample rate: rebuild them
+
+@slider
+slider_show(510, s_mode < 2);
+slider_show(130560, s_mode === 2);
+s_mode !== mode_last ? ( reset_dsp(); mode_last = s_mode; );
+
+// Wideband and Split band
+lo_hz = min(s_lo, 0.45 * srate);
+hi_hz = max(s_hi, lo_hz * 1.25);
+hi_on = hi_hz < 19999 && hi_hz < 0.45 * srate;
+sc_l1.svf_set(lo_hz, 0.5412); sc_l2.svf_set(lo_hz, 1.3066); sc_l3.svf_set(hi_hz, 0.7071);
+sc_r1.svf_set(lo_hz, 0.5412); sc_r2.svf_set(lo_hz, 1.3066); sc_r3.svf_set(hi_hz, 0.7071);
+ref_lp.svf_set(min(1500, 0.5 * lo_hz), 0.7071);
+t_lo = tan($pi * lo_hz / srate);
+t_hi = tan($pi * min(hi_hz, 0.45 * srate) / srate);
+grs_last = -1;
+lsamp = min(floor(s_look * 0.001 * srate + 0.5), 2047);
+ca_gr = 1 - exp(-1 / max(lsamp / 3, 0.0002 * srate));
+cr_gr = 1 - exp(-1 / (s_rel * 0.001 * srate));
+
+// Separate
+g_sib = s_slev <= -59.95 ? 0 : exp(s_slev * db20);
+g_rest = exp(s_rlev * db20);
+r0 = 6 - 0.24 * s_sens;
+gdepth = 30 + 0.2 * s_sens;
+rest_ident = s_rlev === 0 && s_shelf === 0 && s_solo !== 1;
+s_tone !== tone_last || s_shelf !== shelf_last || s_shelff !== shelff_last ? (
+  tone_last = s_tone; shelf_last = s_shelf; shelff_last = s_shelff;
+  k = 0;
+  loop(nbins + 1,
+    f = max(k * binhz, 1);
+    ttab_b[k] = exp(s_tone * log(min(max(f, 1500), 20000) / 6000) / log(2) * db20);
+    x = sqr(f / s_shelff);
+    htab_b[k] = exp(s_shelf * x / (1 + x) * db20);
+    k += 1;
+  );
+);
+
+pdc_bot_ch = 0; pdc_top_ch = 2;
+pdc_delay = s_mode === 2 ? sep_lat : lsamp;
+
+@sample
+s_mode === 2 ? (
+  inl_b[wpos] = spl0; inr_b[wpos] = spl1;
+  op = wpos & olmask;
+  o0 = oll_b[op]; o1 = olr_b[op]; oll_b[op] = 0; olr_b[op] = 0;
+  wpos = (wpos + 1) & inmask;
+  (hcount += 1) >= hop ? ( hcount = 0; sep_frame(); );
+  spl0 = o0; spl1 = o1;
+) : (
+  // detection band level
+  bl = sc_l2.svf_hp(sc_l1.svf_hp(spl0));
+  br = sc_r2.svf_hp(sc_r1.svf_hp(spl1));
+  hi_on ? ( bl = sc_l3.svf_lp(bl); br = sc_r3.svf_lp(br); );
+  pw = max(bl * bl, br * br);
+  env += (pw - env) * (pw > env ? ca_env : cr_env);
+  det = log(env + tiny) * k10;
+  s_det === 0 ? (
+    // relative to the voice below the band: its recent level, held up to 15 dB under its long-term level
+    v = ref_lp.svf_lp((spl0 + spl1) * 0.5); v *= v;
+    renv += (v - renv) * (v > renv ? ca_ref : cr_ref);
+    lenv += (v - lenv) * (v > lenv ? ca_ref : cr_long);
+    det -= max(log(renv + tiny), log(lenv + tiny) - 15 / k10) * k10;
+  );
+  tgr = knee(det - s_thr);
+  tgr = s_range > 0 ? s_range * (1 - exp(-tgr / s_range)) : 0;
+  // attack over the lookahead, hold for the lookahead, then release
+  tgr >= grs ? (
+    grs += (tgr - grs) * ca_gr; hold = lsamp;
+  ) : hold > 0 ? (
+    hold -= 1;
+  ) : (
+    grs += (tgr - grs) * cr_gr;
+    tgr === 0 && grs < 0.0001 ? grs = 0;
+  );
+
+  dll_b[dpos] = spl0; dlr_b[dpos] = spl1;
+  j = (dpos - lsamp) & 2047;
+  xl = dll_b[j]; xr = dlr_b[j];
+  dpos = (dpos + 1) & 2047;
+  s_mode === 0 ? (
+    g = exp(-grs * db20);
+    yl = xl * g; yr = xr * g;
+  ) : (
+    grs !== grs_last ? ( set_shelves(grs); grs_last = grs; );
+    yl = shl_lo.shelf_lo(xl); yr = shr_lo.shelf_lo(xr);
+    hi_on ? ( yl = shl_hi.shelf_hi(yl); yr = shr_hi.shelf_hi(yr); );
+  );
+  s_listen === 0 ? (
+    spl0 = yl; spl1 = yr;
+  ) : s_listen === 1 ? (
+    spl0 = bl; spl1 = br;
+  ) : (
+    spl0 = xl - yl; spl1 = xr - yr;
+  );
+);
