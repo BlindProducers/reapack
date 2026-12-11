@@ -1,0 +1,273 @@
+desc:BP Gate
+author: Blind Producers
+version: 1.0
+tags: gate expander ducker noise gate dynamics sidechain
+changelog:
+  Initial release
+about:
+  A gate, expander and ducker built to stay transparent. Lookahead opens it before each hit so onsets pass untouched, smooth gain curves keep it free of clicks, and hysteresis and hold stop it chattering.
+  - Gate, Expander or Duck mode, with Range, Hysteresis, Hold, and an Auto release that follows how fast each note decays.
+  - External sidechain on channels 3-4, sidechain low and high cut, and Listen.
+  - Up to 10 ms of lookahead, 3 ms by default.
+
+slider1:s_mode=0<0,2,1{Gate,Expander,Duck}>Mode
+slider2:s_thr=-40<-80,0,0.1>Threshold (dB)
+slider3:s_range=-80<-100,0,0.1>Range (dB)
+slider4:s_hyst=6<0,20,0.1>Hysteresis (dB)
+slider5:s_ratio=2<1,10,0.01:log>Ratio
+slider6:s_att=2<0.1,100,0.01:log>Attack (ms)
+slider7:s_hold=20<0,1000,1>Hold (ms)
+slider8:s_rel=200<5,5000,0.1:log>Release (ms)
+slider9:s_auto=0<0,1,1{Off,On}>Auto release
+slider10:s_look=3<0,10,0.1>Lookahead (ms)
+slider11:s_sc=0<0,1,1{Internal,External}>Sidechain
+slider12:s_schp=20<20,5000,1:log>Sidechain low cut (Hz)
+slider13:s_sclp=20000<500,20000,1:log>Sidechain high cut (Hz)
+slider14:s_listen=0<0,1,1{Off,Sidechain}>Listen
+
+in_pin:left input
+in_pin:right input
+in_pin:sidechain left
+in_pin:sidechain right
+out_pin:left output
+out_pin:right output
+
+@init
+k10 = 10 / log(10);
+db20 = log(10) / 20;
+tiny = 10 ^ -30;
+half_knee = 3;  // expander knee: 6 dB wide
+
+// Trapezoidal state-variable filter: high-pass and low-pass outputs.
+function svf_set(fc, q) instance(k, a1, a2, a3) local(g) (
+  g = tan($pi * min(fc, 0.49 * srate) / srate); k = 1 / q;
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+);
+function svf_hp(v0) instance(k, a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v0 - k * v1 - v2;
+);
+function svf_lp(v0) instance(k, a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v2;
+);
+function svf_clear() instance(ic1, ic2) ( ic1 = ic2 = 0; );
+
+// All-pass coefficients of an elliptic half-band filter (Valenzuela and Constantinides): cnt
+// coefficients for a transition band of 0.25 +- tbw of the sample rate, written to dst.
+function agm(a, b) local(t) ( loop(10, t = 0.5 * (a + b); b = sqrt(a * b); a = t; ); a; );
+function halfband_design(dst, cnt, tbw) local(k, q, i, m, num, den, w, x) (
+  k = sqr(tan((1 - 4 * tbw) * $pi / 4));
+  q = exp(-$pi * agm(1, sqrt(1 - k * k)) / agm(1, k));  // nome: exp(-pi K(k') / K(k))
+  i = 1;
+  loop(cnt,
+    num = 0; den = 1; m = 0;
+    loop(10,
+      num += (m & 1 ? -1 : 1) * q ^ (m * (m + 1)) * sin((2 * m + 1) * $pi * i / (2 * cnt + 1));
+      m > 0 ? den += 2 * (m & 1 ? -1 : 1) * q ^ (m * m) * cos(2 * m * $pi * i / (2 * cnt + 1));
+      m += 1;
+    );
+    w = sqr(2 * q ^ 0.25 * num / den);
+    x = sqrt((1 - w * k) * (1 - w / k)) / (1 + w);
+    dst[i - 1] = (1 - x) / (1 + x);
+    i += 1;
+  );
+);
+
+// Peak power: squared magnitude of the analytic signal, from two chains of 6 all-pass sections 90
+// degrees apart from 10 Hz up (the half-band branches shifted by a quarter of the sample rate, the
+// second delayed a sample). It has no ripple on low notes, so the gate doesn't flutter on them. The
+// larger of it and the instantaneous square answers onsets at once. A section (c - z^-2) / (1 - c z^-2)
+// only reaches two samples back, so it runs as a one-state section on even and odd samples apart.
+function hpair(x) instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) local(v, xa, xb) (
+  xa = xb = x;
+  v = xa + hc0 * a0; xa = hc0 * v - a0; a0 = v;   v = xb + hc1 * b0; xb = hc1 * v - b0; b0 = v;
+  v = xa + hc2 * a1; xa = hc2 * v - a1; a1 = v;   v = xb + hc3 * b1; xb = hc3 * v - b1; b1 = v;
+  v = xa + hc4 * a2; xa = hc4 * v - a2; a2 = v;   v = xb + hc5 * b2; xb = hc5 * v - b2; b2 = v;
+  v = xa + hc6 * a3; xa = hc6 * v - a3; a3 = v;   v = xb + hc7 * b3; xb = hc7 * v - b3; b3 = v;
+  v = xa + hc8 * a4; xa = hc8 * v - a4; a4 = v;   v = xb + hc9 * b4; xb = hc9 * v - b4; b4 = v;
+  v = xa + hc10 * a5; xa = hc10 * v - a5; a5 = v; v = xb + hc11 * b5; xb = hc11 * v - b5; b5 = v;
+  ya = xa;
+  xb;
+);
+function hpair_clear() instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) (
+  a0 = a1 = a2 = a3 = a4 = a5 = b0 = b1 = b2 = b3 = b4 = b5 = ya = 0;
+);
+function hilbert_pow(x) instance(d1, odd) local(xa, xb, y) (
+  (odd = !odd) ? ( xb = this.o.hpair(x); xa = this.o.ya; ) : ( xb = this.e.hpair(x); xa = this.e.ya; );
+  y = d1; d1 = xb;  // the second chain's extra sample of delay
+  max(x * x, xa * xa + y * y);
+);
+
+// Key of one channel: low and high cut, each 24 dB/oct Linkwitz-Riley (two 12 dB/oct Butterworth
+// sections, little ringing) unless it is off; kf holds the filtered key.
+function key_pow(x) instance(kf) (
+  hp_on ? ( x = this.h1.svf_hp(x); x = this.h2.svf_hp(x); );
+  lp_on ? ( x = this.l1.svf_lp(x); x = this.l2.svf_lp(x); );
+  kf = x;
+  this.hs.hilbert_pow(x);
+);
+function key_set() (
+  this.h1.svf_set(s_schp, 0.7071); this.h2.svf_set(s_schp, 0.7071);
+  this.l1.svf_set(s_sclp, 0.7071); this.l2.svf_set(s_sclp, 0.7071);
+);
+function key_clear() instance(kf) (
+  this.h1.svf_clear(); this.h2.svf_clear(); this.l1.svf_clear(); this.l2.svf_clear();
+  this.hs.e.hpair_clear(); this.hs.o.hpair_clear(); this.hs.d1 = this.hs.odd = 0; kf = 0;
+);
+
+// Detector state: key filters, window maximum and decay meter.
+function det_reset() (
+  k0.key_clear(); k1.key_clear();
+  memset(wb_b, 0, 24); bm = wm = 0;
+  ps = dec = above = 0;
+);
+
+// Gain state for a fresh start in mode m: gate closed, ducker not ducking, expander at the range.
+function gain_reset(m) (
+  open = hc = att = rk = dph = 0;
+  a = m === 2 ? 1 : fl;
+  eg = eth = rg_s;
+);
+
+function look_samples() ( min(floor(s_look * 0.001 * srate + 0.5), 4095); );
+
+// memory: lookahead delay 2 x 4096, filter designs, window maxima
+dl_b = 0; dr_b = 4096; coef_b = 8192; wb_b = 8208;
+memset(0, 0, 8232);
+halfband_design(coef_b, 12, 10 / srate);
+hc0 = coef_b[0]; hc1 = coef_b[1]; hc2 = coef_b[2]; hc3 = coef_b[3]; hc4 = coef_b[4]; hc5 = coef_b[5];
+hc6 = coef_b[6]; hc7 = coef_b[7]; hc8 = coef_b[8]; hc9 = coef_b[9]; hc10 = coef_b[10]; hc11 = coef_b[11];
+dpos = wi = tn = t_ref = 0;
+blk_n = max(1, floor(0.001 * srate + 0.5));  // window maximum: 24 blocks of ~1 ms and the current one
+bc = blk_n;
+
+tick_n = max(1, floor(0.001 * srate + 0.5));  // decay meter: level every ~1 ms
+tk = tick_n;
+tick_r = srate / tick_n;
+c_ps = 1 - exp(-1 / (0.002 * srate));
+c_sm = 1 - exp(-1 / (0.02 * srate));
+c_fade = 1 / (0.005 * srate);
+rk_inc = 1 / (0.002 * srate);  // the release eases in over 2 ms
+
+det_reset();
+rg_s = s_range; fl = exp(rg_s * db20);
+mode_act = s_mode; sc_act = s_sc; listen_act = s_listen; lsamp = look_samples();
+gain_reset(mode_act);
+fade = 1; fade_dir = 0;
+
+@slider
+slider_show(8, s_mode !== 1);   // Hysteresis: Gate and Duck
+slider_show(16, s_mode === 1);  // Ratio: Expander
+slider_show(128, !s_auto);      // Release: unless Auto release
+thr_o = exp(2 * s_thr * db20);
+thr_c = exp(2 * (s_thr - s_hyst) * db20);
+inc_a = 1 / (s_att * 0.001 * srate);
+rel_db = -s_range / (s_rel * 0.001);  // manual release: the whole range in the release time (dB/s)
+rng = max(-s_range, 0.1);
+e_up = -s_range / (s_att * 0.001 * srate);
+hp_on = s_schp > 20;
+lp_on = s_sclp < min(20000, 0.45 * srate);
+k0.key_set(); k1.key_set();
+hold_base = floor(s_hold * 0.001 * srate + 0.5);
+hold_n = hold_base + lsamp;
+look_t = look_samples();
+s_mode !== mode_act || s_sc !== sc_act || s_listen !== listen_act || look_t !== lsamp ? fade_dir = -1;
+pdc_bot_ch = 0; pdc_top_ch = 2;
+pdc_delay = look_t;
+
+@sample
+// a change of mode, sidechain, listen or lookahead fades out, switches and fades back in
+fade_dir !== 0 ? (
+  fade_dir < 0 ? (
+    (fade -= c_fade) <= 0 ? (
+      fade = 0; fade_dir = 1;
+      s_sc !== sc_act ? det_reset();
+      s_mode !== mode_act ? gain_reset(s_mode);
+      mode_act = s_mode; sc_act = s_sc; listen_act = s_listen; lsamp = look_t;
+      hold_n = hold_base + lsamp;
+    );
+  ) : (
+    (fade += c_fade) >= 1 ? ( fade = 1; fade_dir = 0; );
+  );
+);
+rg_s !== s_range ? (
+  rg_s += (s_range - rg_s) * c_sm;
+  abs(s_range - rg_s) < 0.0001 ? rg_s = s_range;
+  fl = exp(rg_s * db20);
+);
+
+// key level (power), stereo-linked. The analytic power lags on low notes (its all-pass chains delay
+// them by tens of ms), so it is capped by the largest square of the last ~25 ms: that window always
+// holds a peak of any note above 20 Hz, so the cap adds no ripple, and it lets the level fall within 25 ms.
+lp = sc_act ? max(k0.key_pow(spl2), k1.key_pow(spl3)) : max(k0.key_pow(spl0), k1.key_pow(spl1));
+bm = max(bm, max(sqr(k0.kf), sqr(k1.kf)));
+lp = min(lp, max(bm, wm));
+(bc -= 1) <= 0 ? (
+  bc = blk_n; wb_b[wi] = bm; wi = wi < 23 ? wi + 1 : 0; bm = 0;
+  wm = 0; i = 0; loop(24, wm = max(wm, wb_b[i]); i += 1; );
+);
+
+// decay meter for Auto release, every ~1 ms: the key's mean rate of fall (dB/s) from just below its peak
+// (3 dB, or half the way to the threshold) to the threshold, taken when it falls through the threshold
+ps += (lp - ps) * c_ps;
+(tk -= 1) <= 0 ? (
+  tk = tick_n; tn += 1;
+  lvn = k10 * log(ps + tiny);
+  lvn >= s_thr ? (
+    !above ? ( above = 1; pk = lvn; ) : ( pk = max(pk, lvn); );
+    lvn >= pk - min(3, 0.5 * (pk - s_thr)) ? t_ref = tn;
+  ) : above ? (
+    above = 0;
+    dec = (pk - min(3, 0.5 * (pk - s_thr)) - s_thr) * tick_r / max(1, tn - t_ref);
+  );
+);
+rel_v = s_auto ? min(3000, max(30, 3 * dec)) : rel_db;
+
+mode_act === 1 ? (
+  // Expander: below the threshold the level falls ratio times faster, down to the range
+  o = k10 * log(lp + tiny) - s_thr;
+  t = o >= half_knee ? 0 : o <= -half_knee ? (s_ratio - 1) * o : -(s_ratio - 1) * sqr(half_knee - o) / (4 * half_knee);
+  t = max(t, rg_s);
+  t >= eth ? ( eth = t; hc = hold_n; ) : hc > 0 ? ( hc -= 1; ) : ( eth = t; );
+  eg < eth ? ( eg = min(eth, eg + e_up); ) : eg > eth ? ( eg = max(eth, eg - (s_auto ? (s_ratio - 1) * rel_v : rel_v) / srate); );
+  eg < rg_s ? eg = rg_s;  // a smaller range pulls the gain up with it
+  a = eg === 0 ? 1 : exp(eg * db20);
+) : (
+  // Gate and Duck: open at the threshold, closed below it minus the hysteresis once the hold has run out
+  lp >= thr_o ? ( open = 1; hc = hold_n; ) : lp >= thr_c ? ( open ? hc = hold_n; ) : open ? ( hc > 0 ? ( hc -= 1; ) : ( open = 0; ); );
+  mode_act === 0 ? (
+    open ? (
+      // opening: a raised cosine from the current gain to 1
+      a < 1 ? (
+        !att ? ( att = 1; ph = acos(1 - 2 * max(0, min(1, (a - fl) / (1 - fl)))) / $pi; );
+        (ph += inc_a) >= 1 ? ( a = 1; ) : ( a = fl + (1 - fl) * (0.5 - 0.5 * cos($pi * ph)); );
+      );
+      rk = 0;
+    ) : (
+      // closing: a steady fall in dB, easing in over 2 ms
+      att = 0;
+      a > fl ? (
+        rk === 0 ? ( lnm = -rel_v * db20 / srate; mult = exp(lnm); );
+        rk < 1 ? ( rk = min(1, rk + rk_inc); a *= exp(lnm * rk); ) : ( a *= mult; );
+        a < fl ? a = fl;
+      ) : ( a = fl; );
+    );
+  ) : (
+    // Duck: an S-curve in dB down to the range while open, and back
+    open ? ( dph = min(1, dph + inc_a); ) : dph > 0 ? ( dph = max(0, dph - rel_v / (rng * srate)); );
+    a = dph === 0 ? 1 : dph === 1 ? fl : exp(rg_s * db20 * (0.5 - 0.5 * cos($pi * dph)));
+  );
+);
+
+// input delayed by the lookahead
+dl_b[dpos] = spl0; dr_b[dpos] = spl1;
+j = (dpos - lsamp) & 4095;
+yl = dl_b[j] * a; yr = dr_b[j] * a;
+dpos = (dpos + 1) & 4095;
+
+listen_act ? ( yl = k0.kf; yr = k1.kf; );
+fade_dir !== 0 ? ( yl *= fade; yr *= fade; );
+spl0 = yl; spl1 = yr;
