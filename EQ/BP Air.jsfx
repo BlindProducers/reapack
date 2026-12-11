@@ -1,0 +1,180 @@
+desc:BP Air
+author: Blind Producers
+version: 1.0
+tags: air presence enhancer exciter brightness vocal mix
+changelog:
+  Initial release
+about:
+  Adds presence and air that follow the material. Quiet high-frequency detail gets the full boost, while loud peaks and S sounds get less, so the top end opens up without getting harsh.
+  - Presence lifts the upper mids around 5 kHz, and Air is a shelf from 12 kHz. Link moves both together.
+  - Sibilance protection holds the boost back on S sounds.
+  - Works on left and right, or on the mid or the side alone. No latency.
+
+slider1:s_pres=3<0,12,0.1>Presence (dB)
+slider2:s_air=6<0,12,0.1>Air (dB)
+slider3:s_link=0<0,1,1{Off,On}>Link
+slider4:s_sib=50<0,100,1>Sibilance protection (%)
+slider5:s_chan=0<0,2,1{Stereo,Mid only,Side only}>Channels
+slider6:s_listen=0<0,1,1{Off,Added}>Listen
+
+@init
+k10 = 10 / log(10);
+db20 = log(10) / 20;
+tiny = 10 ^ -30;
+pres_f = 5000; pres_q = 1;     // Presence: bell
+air_f = 12000; air_q = 0.7071; // Air: shelf
+kw = 12;                       // a band gets no boost this many dB above its typical level
+
+// Trapezoidal state-variable filter; v1 band-pass and v2 low-pass outputs.
+function svf_set(fc, q) instance(k, a1, a2, a3) local(g) (
+  g = tan($pi * min(fc, 0.49 * srate) / srate); k = 1 / q;
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+);
+function svf(v0) instance(k, a1, a2, a3, ic1, ic2, v1, v2) local(v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+);
+function svf_clear() instance(ic1, ic2, v1, v2) ( ic1 = ic2 = v1 = v2 = 0; );
+
+// The two bands of one channel: what each would add at 0 dB of boost per unit of gain. Presence is a
+// band-pass with unity gain at its centre; Air is HP + BP/2, which added to the input makes a shelf with
+// no dip (its real part is never negative at Q 0.7071).
+function bands(x) instance(bp, ua) (
+  this.p.svf(x); bp = this.p.k * this.p.v1;
+  this.a.svf(x); ua = x - 0.5 * this.a.k * this.a.v1 - this.a.v2;
+);
+function bands_set() ( this.p.svf_set(pres_f, pres_q); this.a.svf_set(air_f, air_q); );
+function bands_clear() ( this.p.svf_clear(); this.a.svf_clear(); );
+
+// Weight of a band's boost, 0 to 1, from its peak power e: full while the band is at or under its
+// typical level, none from kw dB above it. The typical level follows the band's level in dB, rising
+// over 0.3 s and falling over 1.5 s, and holds through gaps more than 30 dB under it.
+function weight(e) instance(ref, w) local(lv, r, t) (
+  lv = k10 * log(e + tiny);
+  ref < -999 ? (
+    lv > -90 ? ref = lv;
+  ) : lv > ref - 30 ? (
+    ref += (lv - ref) * (lv > ref ? c_rup : c_rdn);
+  );
+  r = (lv - ref) / kw;
+  t = r <= 0 ? 1 : r >= 1 ? 0 : 1 - r * r * (3 - 2 * r);
+  w += (t - w) * (t < w ? c_wdn : c_wup);
+);
+function weight_clear() instance(ref, w) ( ref = -1000; w = 0; );
+
+function reset_dsp() (
+  ba.bands_clear(); bb.bands_clear();
+  dp.weight_clear(); da.weight_clear();
+  ep = ea = 0;
+  s1.svf_clear(); s2.svf_clear(); sv.svf_clear();
+  es = ev = el = sib = 0;
+);
+
+ba.bands_set(); bb.bands_set();
+s1.svf_set(5000, 0.5412); s2.svf_set(5000, 1.3066); sv.svf_set(1500, 0.7071);
+r_env = exp(-1 / (0.02 * srate));   // band envelopes: instant attack, 20 ms release
+c_rup = 1 - exp(-1 / (0.3 * srate));
+c_rdn = 1 - exp(-1 / (1.5 * srate));
+c_wdn = 1 - exp(-1 / (0.001 * srate));
+c_wup = 1 - exp(-1 / (0.04 * srate));
+r_s5 = exp(-1 / (0.005 * srate));
+c_v5 = 1 - exp(-1 / (0.005 * srate));
+c_v30 = 1 - exp(-1 / (0.03 * srate));
+c_v3s = 1 - exp(-1 / (3 * srate));
+c_sup = 1 - exp(-1 / (0.0005 * srate));
+c_sdn = 1 - exp(-1 / (0.03 * srate));
+c_sm = 1 - exp(-1 / (0.02 * srate));
+c_fade = 1 / (0.005 * srate);
+reset_dsp();
+chan_act = s_chan; listen_act = s_listen;
+fade = 1; fade_dir = 0;
+pres_last = s_pres; air_last = s_air;
+cp = -1;  // amounts start at their targets
+
+@slider
+// Link: moving one amount moves the other by the same step (not when both change, as in a preset load)
+s_link && (s_pres !== pres_last) !== (s_air !== air_last) ? (
+  s_pres !== pres_last ? (
+    s_air = max(0, min(12, s_air + s_pres - pres_last)); sliderchange(2);
+  ) : (
+    s_pres = max(0, min(12, s_pres + s_air - air_last)); sliderchange(1);
+  );
+);
+pres_last = s_pres; air_last = s_air;
+cp_t = exp(s_pres * db20) - 1;
+ca_t = exp(s_air * db20) - 1;
+prot = s_sib * 0.01;
+s_chan !== chan_act || s_listen !== listen_act ? fade_dir = -1;
+
+@sample
+// a change of channels or listen fades out, switches and fades back in
+fade_dir !== 0 ? (
+  fade_dir < 0 ? (
+    (fade -= c_fade) <= 0 ? (
+      fade = 0; fade_dir = 1;
+      s_chan !== chan_act ? reset_dsp();
+      chan_act = s_chan; listen_act = s_listen;
+    );
+  ) : (
+    (fade += c_fade) >= 1 ? ( fade = 1; fade_dir = 0; );
+  );
+);
+cp < 0 ? ( cp = cp_t; ca = ca_t; );
+cp !== cp_t ? ( cp += (cp_t - cp) * c_sm; abs(cp_t - cp) < 0.000001 ? cp = cp_t; );
+ca !== ca_t ? ( ca += (ca_t - ca) * c_sm; abs(ca_t - ca) < 0.000001 ? ca = ca_t; );
+
+// with both amounts at 0 nothing is added: skip the processing
+cp === 0 && ca === 0 && cp_t === 0 && ca_t === 0 ? (
+  listen_act ? spl0 = spl1 = 0;
+) : (
+
+// a is always processed; b too in Stereo, else it is the other half of mid/side and passes
+chan_act === 0 ? ( a = spl0; b = spl1; ) : (
+  m = (spl0 + spl1) * 0.5; s = (spl0 - spl1) * 0.5;
+  chan_act === 1 ? ( a = m; b = s; ) : ( a = s; b = m; );
+);
+ba.bands(a);
+chan_act === 0 ? (
+  bb.bands(b);
+  ep = max(max(sqr(ba.bp), sqr(bb.bp)), ep * r_env);
+  ea = max(max(sqr(ba.ua), sqr(bb.ua)), ea * r_env);
+) : (
+  ep = max(sqr(ba.bp), ep * r_env);
+  ea = max(sqr(ba.ua), ea * r_env);
+);
+wp = dp.weight(ep); wa = da.weight(ea);
+
+// sibilance: the 5 kHz+ band's peak against the voice under 1.5 kHz (no lower than 15 dB under its level over 3 s)
+prot > 0 ? (
+  m = (spl0 + spl1) * 0.5;
+  s1.svf(m); x = m - s1.k * s1.v1 - s1.v2;
+  s2.svf(x); x -= s2.k * s2.v1 + s2.v2;
+  es = max(x * x, es * r_s5);
+  sv.svf(m); x = sqr(sv.v2);
+  ev += (x - ev) * (x > ev ? c_v5 : c_v30);
+  el += (x - el) * (x > el ? c_v5 : c_v3s);
+  x = (k10 * log((es + tiny) / (max(ev, el * 0.0316) + tiny)) - 1) / 8;  // score 0 at +1 dB, 1 at +9 dB
+  x = x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  sib += (x - sib) * (x > sib ? c_sup : c_sdn);
+  x = 1 - prot * sib;
+  wp *= x; wa *= x;
+);
+
+gp = cp * wp; ga = ca * wa;
+add_a = gp * ba.bp + ga * ba.ua;
+chan_act === 0 ? (
+  add_b = gp * bb.bp + ga * bb.ua;
+  yl = add_a; yr = add_b;
+  !listen_act ? ( yl += spl0; yr += spl1; );
+) : (
+  // back to left and right: the added part sits in mid or side
+  listen_act ? (
+    chan_act === 1 ? ( yl = yr = add_a; ) : ( yl = add_a; yr = -add_a; );
+  ) : (
+    a += add_a;
+    chan_act === 1 ? ( yl = a + b; yr = a - b; ) : ( yl = b + a; yr = b - a; );
+  );
+);
+spl0 = yl; spl1 = yr;
+);
+fade_dir !== 0 ? ( spl0 *= fade; spl1 *= fade; );
