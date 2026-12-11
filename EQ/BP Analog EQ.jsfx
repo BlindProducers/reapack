@@ -1,0 +1,358 @@
+desc:BP Analog EQ
+author: Blind Producers
+version: 1.0
+tags: eq equalizer analog console tube saturation transformer
+changelog:
+  Initial release
+about:
+  An equalizer with the sound of analog hardware: broad bands on stepped frequencies, and an output stage with an amplifier and a transformer that add harmonics, more as Drive goes up.
+  - Console style: high-pass, low shelf, mid and high shelf. Mostly 3rd harmonics, with extra weight on loud bass.
+  - Tube style: low boost and cut on one frequency, high boost with width, high cut and three mid bands. Mostly 2nd harmonics.
+  - The saturation runs at twice the sample rate to keep aliasing down, and the curves keep their analog shape up to the top octave.
+
+slider1:s_style=0<0,1,1{Console,Tube}>Style
+slider2:s_chp=0<0,4,1{Off,50 Hz,80 Hz,160 Hz,300 Hz}>High-pass
+slider3:s_clf=2<0,3,1{35 Hz,60 Hz,110 Hz,220 Hz}>Low shelf frequency
+slider4:s_clg=0<-16,16,0.1>Low shelf (dB)
+slider5:s_cmf=2<0,5,1{360 Hz,700 Hz,1.6 kHz,3.2 kHz,4.8 kHz,7.2 kHz}>Mid frequency
+slider6:s_cmg=0<-18,18,0.1>Mid (dB)
+slider7:s_chg=0<-16,16,0.1>High shelf (dB)
+slider8:s_tlf=2<0,3,1{20 Hz,30 Hz,60 Hz,100 Hz}>Low frequency
+slider9:s_tlb=0<0,12,0.1>Low boost (dB)
+slider10:s_tlc=0<0,16,0.1>Low cut (dB)
+slider11:s_thf=4<0,6,1{3 kHz,4 kHz,5 kHz,8 kHz,10 kHz,12 kHz,16 kHz}>High boost frequency
+slider12:s_thb=0<0,16,0.1>High boost (dB)
+slider13:s_thw=50<0,100,1>High boost width (%)
+slider14:s_tcf=2<0,2,1{5 kHz,10 kHz,20 kHz}>High cut frequency
+slider15:s_tcg=0<0,16,0.1>High cut (dB)
+slider16:s_tmlf=2<0,4,1{200 Hz,300 Hz,500 Hz,700 Hz,1 kHz}>Low mid frequency
+slider17:s_tmlg=0<0,10,0.1>Low mid boost (dB)
+slider18:s_tmcf=5<0,10,1{200 Hz,300 Hz,500 Hz,700 Hz,1 kHz,1.5 kHz,2 kHz,3 kHz,4 kHz,5 kHz,7 kHz}>Mid cut frequency
+slider19:s_tmcg=0<0,10,0.1>Mid cut (dB)
+slider20:s_tmhf=2<0,4,1{1.5 kHz,2 kHz,3 kHz,4 kHz,5 kHz}>High mid frequency
+slider21:s_tmhg=0<0,10,0.1>High mid boost (dB)
+slider22:s_drive=6<0,18,0.1>Drive (dB)
+slider23:s_out=0<-12,12,0.1>Output (dB)
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+db20 = log(10) / 20;
+
+// Stepped frequencies (Hz). The high-pass's Off is a cut at 5 Hz, below hearing, so it can glide in and out.
+tb_chp = 0;  tb_chp[0] = 5; tb_chp[1] = 50; tb_chp[2] = 80; tb_chp[3] = 160; tb_chp[4] = 300;
+tb_clf = 8;  tb_clf[0] = 35; tb_clf[1] = 60; tb_clf[2] = 110; tb_clf[3] = 220;
+tb_cmf = 16; tb_cmf[0] = 360; tb_cmf[1] = 700; tb_cmf[2] = 1600; tb_cmf[3] = 3200; tb_cmf[4] = 4800; tb_cmf[5] = 7200;
+tb_tlf = 24; tb_tlf[0] = 20; tb_tlf[1] = 30; tb_tlf[2] = 60; tb_tlf[3] = 100;
+tb_thf = 32; tb_thf[0] = 3000; tb_thf[1] = 4000; tb_thf[2] = 5000; tb_thf[3] = 8000; tb_thf[4] = 10000; tb_thf[5] = 12000; tb_thf[6] = 16000;
+tb_tcf = 40; tb_tcf[0] = 5000; tb_tcf[1] = 10000; tb_tcf[2] = 20000;
+tb_tml = 48; tb_tml[0] = 200; tb_tml[1] = 300; tb_tml[2] = 500; tb_tml[3] = 700; tb_tml[4] = 1000;
+tb_tmc = 56; tb_tmc[0] = 200; tb_tmc[1] = 300; tb_tmc[2] = 500; tb_tmc[3] = 700; tb_tmc[4] = 1000; tb_tmc[5] = 1500;
+  tb_tmc[6] = 2000; tb_tmc[7] = 3000; tb_tmc[8] = 4000; tb_tmc[9] = 5000; tb_tmc[10] = 7000;
+tb_tmh = 72; tb_tmh[0] = 1500; tb_tmh[1] = 2000; tb_tmh[2] = 3000; tb_tmh[3] = 4000; tb_tmh[4] = 5000;
+coef_b = 80;
+
+// Digital biquad from an analog prototype n(s') / d(s'), s' = s / (2 pi f0), coefficients from s'^0 up
+// (d2 = 0: first order). The poles map exactly (z = e^(sT)); the numerator is fitted so the magnitude
+// equals the analog one at 0 Hz, at Nyquist and, for second order, at f0 (Vicanek's matched method).
+// Bands near Nyquist keep their analog shape instead of being squeezed as with the bilinear transform.
+function bq_design(n0, n1, n2, d0, d1, d2, f0) instance(b0, b1, b2, a1, a2)
+  local(tt, ds, re, im, p1, p2, x, h0, h1, hm, ph0, ph1, ph2, am, bb0, bb1, bb2, ww) (
+  tt = 2 * $pi * f0 / srate;
+  d2 === 0 ? (
+    a1 = -exp(-tt * d0 / d1); a2 = 0;
+  ) : (
+    ds = d1 * d1 - 4 * d0 * d2;
+    ds < 0 ? (
+      re = -tt * d1 / (2 * d2); im = tt * sqrt(-ds) / (2 * d2);
+      a1 = -2 * exp(re) * cos(im); a2 = exp(2 * re);
+    ) : (
+      p1 = tt * (-d1 + sqrt(ds)) / (2 * d2); p2 = tt * (-d1 - sqrt(ds)) / (2 * d2);
+      a1 = -(exp(p1) + exp(p2)); a2 = exp(p1 + p2);
+    );
+  );
+  // analog |H|^2 at 0 Hz and at Nyquist
+  h0 = sqr(n0) / sqr(d0);
+  x = 0.5 * srate / f0;
+  h1 = (sqr(n0 - n2 * x * x) + sqr(n1 * x)) / (sqr(d0 - d2 * x * x) + sqr(d1 * x));
+  bb0 = h0 * sqr(1 + a1 + a2);
+  bb1 = h1 * sqr(1 - a1 + a2);
+  d2 === 0 ? (
+    b0 = 0.5 * (sqrt(bb0) + sqrt(bb1)); b1 = 0.5 * (sqrt(bb0) - sqrt(bb1)); b2 = 0;
+  ) : (
+    hm = sqr(n0 - n2) + sqr(n1);
+    hm /= sqr(d0 - d2) + sqr(d1);
+    ph1 = sqr(sin(0.5 * tt)); ph0 = 1 - ph1; ph2 = 4 * ph0 * ph1;
+    am = sqr(1 + a1 + a2) * ph0 + sqr(1 - a1 + a2) * ph1 - 4 * a2 * ph2;
+    bb2 = (hm * am - bb0 * ph0 - bb1 * ph1) / ph2;
+    ww = 0.5 * (sqrt(bb0) + sqrt(bb1));
+    b0 = 0.5 * (ww + sqrt(max(0, ww * ww + bb2)));
+    b1 = 0.5 * (sqrt(bb0) - sqrt(bb1));
+    b2 = -bb2 / (4 * b0);
+  );
+);
+// The same for a shelf or bell, which the method fits well only when the exactly mapped roots are the
+// less damped ones (a shelf's cut, a bell's boost). When the zeros are the less damped ones, the inverse
+// is designed instead and flipped: a cut is the exact inverse of the boost by the same amount.
+function bq_design_eq(n0, n1, n2, d0, d1, d2, f0) instance(b0, b1, b2, a1, a2) local(t, u, v) (
+  n1 * d2 < d1 * n2 ? (
+    this.bq_design(d0, d1, d2, n0, n1, n2, f0);
+    t = 1 / b0; u = b1; v = b2;
+    b0 = t; b1 = a1 * t; b2 = a2 * t; a1 = u * t; a2 = v * t;
+  ) : (
+    this.bq_design(n0, n1, n2, d0, d1, d2, f0);
+  );
+);
+
+// A band of both channels. ty: 1 high-pass 2nd order, 2 high-pass 1st order, 3 low shelf, 4 high shelf,
+// 5 bell, 6 low shelf 1st order, 7 high shelf 1st order, 8 low-pass 1st order. Frequency and Q glide in
+// log steps and gain in dB, through two one-pole stages of 10 ms so a glide starts gently; the design
+// follows every 16 samples, and the coefficients in use ramp to it sample by sample. A shelf or bell at
+// 0 dB is skipped; it keeps its last inputs, so when it comes back on it continues as if it had been
+// running flat.
+function band_target(t, f, g, q) instance(ty, lf_t, g_t, q_t, mv) (
+  ty = t; lf_t = log(f); g_t = g; q_t = log(q); mv = 1;
+);
+function band_design() instance(ty, lf_s, g_s, q_s) local(f, q, a, k) (
+  f = exp(lf_s); q = exp(q_s);
+  ty <= 7 ? f = min(f, 0.45 * srate);
+  a = exp(g_s * db20 * 0.5);  // amplitude ^ 0.5
+  k = a * a;
+  ty === 1 ? this.bq_design(0, 0, 1, 1, 1 / q, 1, f) :
+  ty === 2 ? this.bq_design(0, 1, 0, 1, 1, 0, f) :
+  ty === 3 ? this.bq_design_eq(k, a * sqrt(a) / q, a, 1, sqrt(a) / q, a, f) :
+  ty === 4 ? this.bq_design_eq(a, a * sqrt(a) / q, k, a, sqrt(a) / q, 1, f) :
+  ty === 5 ? this.bq_design_eq(1, a / q, 1, 1, 1 / (a * q), 1, f) :
+  ty === 6 ? this.bq_design(a, 1, 0, 1 / a, 1, 0, f) :
+  ty === 7 ? this.bq_design(a, k, 0, a, 1, 0, f) :
+  this.bq_design(1, 0, 0, 1, 1, 0, f);
+);
+function band_clear() instance(lx1, lx2, ly1, ly2, rx1, rx2, ry1, ry2) (
+  lx1 = lx2 = ly1 = ly2 = rx1 = rx2 = ry1 = ry2 = 0;
+);
+function band_step() instance(ty, lf_t, g_t, q_t, lf_m, g_m, q_m, lf_s, g_s, q_s, mv, on,
+  b0, b1, b2, a1, a2, rb0, rb1, rb2, ra1, ra2, db0, db1, db2, da1, da2, rn, lx1, lx2, ly1, ly2, rx1, rx2, ry1, ry2) (
+  mv ? (
+    lf_m += (lf_t - lf_m) * c_blk; g_m += (g_t - g_m) * c_blk; q_m += (q_t - q_m) * c_blk;
+    lf_s += (lf_m - lf_s) * c_blk; g_s += (g_m - g_s) * c_blk; q_s += (q_m - q_s) * c_blk;
+    abs(lf_t - lf_s) < 0.001 && abs(g_t - g_s) < 0.001 && abs(q_t - q_s) < 0.001 &&
+    abs(lf_t - lf_m) < 0.001 && abs(g_t - g_m) < 0.001 && abs(q_t - q_m) < 0.001 ? (
+      lf_m = lf_s = lf_t; g_m = g_s = g_t; q_m = q_s = q_t; mv = 0;
+    );
+    ty >= 3 && ty <= 7 && g_s === 0 ? (
+      on = 0; rn = 0;
+    ) : (
+      this.band_design();
+      on ? (
+        db0 = (b0 - rb0) * 0.0625; db1 = (b1 - rb1) * 0.0625; db2 = (b2 - rb2) * 0.0625;
+        da1 = (a1 - ra1) * 0.0625; da2 = (a2 - ra2) * 0.0625; rn = 16;
+      ) : (
+        // a band coming on starts at its first design, still within a hair of flat
+        on = 1; rb0 = b0; rb1 = b1; rb2 = b2; ra1 = a1; ra2 = a2; rn = 0;
+        ly1 = lx1; ly2 = lx2; ry1 = rx1; ry2 = rx2;
+      );
+    );
+  );
+);
+// jump to the target, for a fresh start
+function band_snap() instance(lf_t, g_t, q_t, lf_m, g_m, q_m, lf_s, g_s, q_s, mv,
+  b0, b1, b2, a1, a2, rb0, rb1, rb2, ra1, ra2, rn) (
+  lf_m = lf_s = lf_t; g_m = g_s = g_t; q_m = q_s = q_t; mv = 1;
+  this.band_clear(); this.band_step();
+  rb0 = b0; rb1 = b1; rb2 = b2; ra1 = a1; ra2 = a2; rn = 0;
+);
+function band_run() instance(on, rb0, rb1, rb2, ra1, ra2, db0, db1, db2, da1, da2, rn,
+  lx1, lx2, ly1, ly2, rx1, rx2, ry1, ry2) local(y) (
+  on ? (
+    rn > 0 ? ( rb0 += db0; rb1 += db1; rb2 += db2; ra1 += da1; ra2 += da2; rn -= 1; );
+    y = rb0 * xl + rb1 * lx1 + rb2 * lx2 - ra1 * ly1 - ra2 * ly2; lx2 = lx1; lx1 = xl; ly2 = ly1; ly1 = y; xl = y;
+    y = rb0 * xr + rb1 * rx1 + rb2 * rx2 - ra1 * ry1 - ra2 * ry2; rx2 = rx1; rx1 = xr; ry2 = ry1; ry1 = y; xr = y;
+  ) : (
+    lx2 = lx1; lx1 = xl; rx2 = rx1; rx1 = xr;
+  );
+);
+
+function console_bands() (
+  c_hp2.band_target(1, tb_chp[s_chp], 0, 1);  // with c_hp1: 18 dB/oct Butterworth
+  c_hp1.band_target(2, tb_chp[s_chp], 0, 1);
+  c_ls.band_target(3, tb_clf[s_clf], s_clg, 0.9);  // Q 0.9: a slight bump beside the shelf
+  c_md.band_target(5, tb_cmf[s_cmf], s_cmg, 0.8);
+  c_hs.band_target(4, 12000, s_chg, 0.6);
+);
+function tube_bands() local(f) (
+  // boost and cut share a corner at 1.5 x the frequency; the boost is a resonant shelf (Q 1.3) and the
+  // cut a gentle first-order one, so using both leaves a bump at the frequency and a dip above it
+  f = 1.5 * tb_tlf[s_tlf];
+  t_lb.band_target(3, f, s_tlb, 1.3);
+  t_lc.band_target(6, f, -s_tlc, 1);
+  t_hb.band_target(5, tb_thf[s_thf], s_thb, 2.5 * 0.16 ^ (s_thw * 0.01));  // Q 2.5 narrow to 0.4 wide
+  t_hc.band_target(7, tb_tcf[s_tcf], -s_tcg, 1);
+  t_ml.band_target(5, tb_tml[s_tmlf], s_tmlg, 0.8);
+  t_mc.band_target(5, tb_tmc[s_tmcf], -s_tmcg, 1);
+  t_mh.band_target(5, tb_tmh[s_tmhf], s_tmhg, 1.2);
+);
+function bands_step() (
+  style_act === 0 ? (
+    c_hp2.band_step(); c_hp1.band_step(); c_ls.band_step(); c_md.band_step(); c_hs.band_step();
+  ) : (
+    t_lb.band_step(); t_lc.band_step(); t_hb.band_step(); t_hc.band_step();
+    t_ml.band_step(); t_mc.band_step(); t_mh.band_step();
+  );
+);
+
+// All-pass coefficients of an elliptic half-band filter (Valenzuela and Constantinides): cnt
+// coefficients for a transition band of 0.25 +- tbw of the sample rate, written to dst.
+function agm(a, b) local(t) ( loop(10, t = 0.5 * (a + b); b = sqrt(a * b); a = t; ); a; );
+function halfband_design(dst, cnt, tbw) local(k, q, i, m, num, den, w, x) (
+  k = sqr(tan((1 - 4 * tbw) * $pi / 4));
+  q = exp(-$pi * agm(1, sqrt(1 - k * k)) / agm(1, k));  // nome: exp(-pi K(k') / K(k))
+  i = 1;
+  loop(cnt,
+    num = 0; den = 1; m = 0;
+    loop(10,
+      num += (m & 1 ? -1 : 1) * q ^ (m * (m + 1)) * sin((2 * m + 1) * $pi * i / (2 * cnt + 1));
+      m > 0 ? den += 2 * (m & 1 ? -1 : 1) * q ^ (m * m) * cos(2 * m * $pi * i / (2 * cnt + 1));
+      m += 1;
+    );
+    w = sqr(2 * q ^ 0.25 * num / den);
+    x = sqrt((1 - w * k) * (1 - w / k)) / (1 + w);
+    dst[i - 1] = (1 - x) / (1 + x);
+    i += 1;
+  );
+);
+
+// One sample of the output stage at twice the sample rate. The amplifier is a cubic soft clipper with a
+// bias, which gives 2nd and 3rd harmonics that grow with level and clips unevenly when pushed hard; its
+// DC is blocked at 5 Hz. The transformer's output is its input minus the drop across the source
+// resistance from the core's magnetising current. Only the current's nonlinear part is modelled: it grows
+// with the cube of the core flux and then, once the core saturates, in step with it, so loud bass loses
+// level and gains 3rd harmonics. The flux is the integral of the output (leaking below 5 Hz), so low
+// notes carry more of it; this sample uses the previous output's flux, which at twice the sample rate is
+// accurate for the low frequencies that saturate.
+function amp_iron(v) instance(hx, hy, phi, y) local(a, u) (
+  a = v * am_k + am_d;
+  a = a >= 1 ? 2 / 3 : a <= -1 ? -2 / 3 : a - a * a * a / 3;
+  a = (a - am_c) * am_n;
+  hy = a - hx + dc_r * hy; hx = a;
+  phi = tr_r * phi + tr_g * y;
+  u = phi * tr_u;
+  y = hy - tr_k * u * u * u / (1 + u * u);
+);
+// Output stage of one channel: drive in, 2x up through a half-band filter (two all-pass chains, one per
+// output sample), amplifier and transformer, half-band down, drive out.
+function stage(x) instance(u0, u1, u2, u3, u4, u5, v0, v1, v2, v3, v4, v5,
+  d0, d1, d2, d3, d4, d5, e0, e1, e2, e3, e4, e5) local(w, p, q, t) (
+  w = x * dg;
+  p = (w - v0) * os0 + u0; u0 = w; v0 = p;
+  t = p; p = (t - v2) * os2 + u2; u2 = t; v2 = p;
+  t = p; p = (t - v4) * os4 + u4; u4 = t; v4 = p;
+  q = (w - v1) * os1 + u1; u1 = w; v1 = q;
+  t = q; q = (t - v3) * os3 + u3; u3 = t; v3 = q;
+  t = q; q = (t - v5) * os5 + u5; u5 = t; v5 = q;
+  p = this.n.amp_iron(p);
+  q = this.n.amp_iron(q);
+  t = q; q = (t - e0) * os0 + d0; d0 = t; e0 = q;
+  t = q; q = (t - e2) * os2 + d2; d2 = t; e2 = q;
+  t = q; q = (t - e4) * os4 + d4; d4 = t; e4 = q;
+  t = p; p = (t - e1) * os1 + d1; d1 = t; e1 = p;
+  t = p; p = (t - e3) * os3 + d3; d3 = t; e3 = p;
+  t = p; p = (t - e5) * os5 + d5; d5 = t; e5 = p;
+  0.5 * (p + q) * idg;
+);
+function stage_clear() instance(u0, u1, u2, u3, u4, u5, v0, v1, v2, v3, v4, v5,
+  d0, d1, d2, d3, d4, d5, e0, e1, e2, e3, e4, e5) (
+  u0 = u1 = u2 = u3 = u4 = u5 = v0 = v1 = v2 = v3 = v4 = v5 = 0;
+  d0 = d1 = d2 = d3 = d4 = d5 = e0 = e1 = e2 = e3 = e4 = e5 = 0;
+  this.n.hx = this.n.hy = this.n.phi = this.n.y = 0;
+);
+
+// Each style's output stage: amplifier gain and bias, the core flux where the transformer saturates
+// (fs) and the low cut of the fully saturated core (ff, Hz), bandwidth.
+function style_set(st) local(d, fs, ff) (
+  st === 0 ? (
+    am_k = 0.25; d = 0.02; fs = 3; ff = 60; bw.band_target(8, 80000, 0, 1);  // Console: more iron, mostly odd
+  ) : (
+    am_k = 0.2; d = 0.15; fs = 5; ff = 40; bw.band_target(8, 45000, 0, 1);   // Tube: mostly 2nd harmonic
+  );
+  am_d = d; am_c = d - d * d * d / 3; am_n = 1 / (am_k * (1 - d * d));
+  tr_u = 1 / fs; tr_k = fs * ff / 20;
+  bw.band_snap();
+);
+function bands_snap() (
+  console_bands(); tube_bands();
+  c_hp2.band_snap(); c_hp1.band_snap(); c_ls.band_snap(); c_md.band_snap(); c_hs.band_snap();
+  t_lb.band_snap(); t_lc.band_snap(); t_hb.band_snap(); t_hc.band_snap();
+  t_ml.band_snap(); t_mc.band_snap(); t_mh.band_snap();
+);
+
+halfband_design(coef_b, 6, 0.025);  // 80 dB stopband, flat to 0.45 x the sample rate
+os0 = coef_b[0]; os1 = coef_b[1]; os2 = coef_b[2]; os3 = coef_b[3]; os4 = coef_b[4]; os5 = coef_b[5];
+fs2 = 2 * srate;
+tr_g = 2 * $pi * 20 / fs2;  // flux scaled to equal the signal at 20 Hz
+tr_r = exp(-2 * $pi * 5 / fs2);  // the flux stops growing below 5 Hz
+dc_r = exp(-2 * $pi * 5 / fs2);
+c_blk = 1 - exp(-16 / (0.01 * srate));
+c_sm = 1 - exp(-1 / (0.01 * srate));
+c_fade = 1 / (0.005 * srate);
+quiet_n = floor(0.5 * srate);  // after this much digital silence every filter has decayed below -130 dB
+blk = 0; quiet = 0;
+
+style_act = s_style;
+style_set(style_act);
+bands_snap();
+stg_l.stage_clear(); stg_r.stage_clear();
+dg = dg_m = dg_t = exp(s_drive * db20); idg = 1 / dg;
+og = og_m = og_t = exp(s_out * db20);
+fade = fade_p = 1; fade_dir = 0;
+
+@slider
+slider_show(126, s_style === 0);      // sliders 2-7: Console
+slider_show(2097024, s_style === 1);  // sliders 8-21: Tube
+console_bands(); tube_bands();
+dg_t = exp(s_drive * db20);
+og_t = exp(s_out * db20);
+s_style !== style_act ? fade_dir = -1;
+
+@sample
+// a change of style fades out, switches and fades back in (raised cosine, 5 ms each way); the output
+// stage keeps running
+fade_dir !== 0 ? (
+  fade_dir < 0 ? (
+    (fade_p -= c_fade) <= 0 ? (
+      fade_p = 0; fade_dir = 1;
+      style_act = s_style; style_set(style_act); bands_snap();
+    );
+  ) : (
+    (fade_p += c_fade) >= 1 ? ( fade_p = 1; fade_dir = 0; );
+  );
+  fade = 0.5 - 0.5 * cos($pi * fade_p);
+);
+(blk -= 1) <= 0 ? ( blk = 16; bands_step(); );
+// Drive and Output glide through two one-pole stages of 10 ms
+dg !== dg_t ? (
+  dg_m += (dg_t - dg_m) * c_sm; dg += (dg_m - dg) * c_sm; idg = 1 / dg;
+  abs(dg_t - dg) < 0.000001 * dg_t && abs(dg_t - dg_m) < 0.000001 * dg_t ? ( dg = dg_m = dg_t; idg = 1 / dg; );
+);
+og !== og_t ? (
+  og_m += (og_t - og_m) * c_sm; og += (og_m - og) * c_sm;
+  abs(og_t - og) < 0.000001 * og_t && abs(og_t - og_m) < 0.000001 * og_t ? og = og_m = og_t;
+);
+
+spl0 === 0 && spl1 === 0 ? ( quiet < quiet_n ? quiet += 1; ) : quiet = 0;
+quiet < quiet_n ? (
+  xl = spl0; xr = spl1;
+  style_act === 0 ? (
+    c_hp2.band_run(); c_hp1.band_run(); c_ls.band_run(); c_md.band_run(); c_hs.band_run();
+  ) : (
+    t_lb.band_run(); t_lc.band_run(); t_hb.band_run(); t_hc.band_run();
+    t_ml.band_run(); t_mc.band_run(); t_mh.band_run();
+  );
+  xl = stg_l.stage(xl); xr = stg_r.stage(xr);
+  bw.band_run();
+  og !== 1 ? ( xl *= og; xr *= og; );
+  fade_dir !== 0 ? ( xl *= fade; xr *= fade; );
+  spl0 = xl; spl1 = xr;
+);
