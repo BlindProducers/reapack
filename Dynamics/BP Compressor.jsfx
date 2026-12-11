@@ -1,0 +1,300 @@
+desc:BP Compressor
+author: Blind Producers
+version: 1.0
+tags: compressor dynamics sidechain mid-side parallel bus
+changelog:
+  Initial release
+about:
+  A compressor with four characters, external sidechain, mid/side and parallel mix.
+  - Clean is a precise peak compressor. Punchy releases fast from deep reduction and adds harmonics while it compresses. Smooth follows the average level and releases more slowly after long reduction. Glue adds a slow release that holds the reduction of sustained passages, for buses.
+  - Compresses left and right with adjustable stereo link, or mid only, side only, or mid and side separately.
+  - External sidechain on channels 3-4, a sidechain low cut, Listen, up to 10 ms of lookahead, and Mix for parallel compression.
+
+slider1:s_char=0<0,3,1{Clean,Punchy,Smooth,Glue}>Character
+slider2:s_thr=-18<-60,0,0.1>Threshold (dB)
+slider3:s_ratio=4<1,20,0.01:log>Ratio
+slider4:s_knee=6<0,24,0.1>Knee (dB)
+slider5:s_att=10<0.05,200,0.01:log>Attack (ms)
+slider6:s_rel=100<5,2000,0.1:log>Release (ms)
+slider7:s_look=0<0,10,0.1>Lookahead (ms)
+slider8:s_makeup=0<-12,24,0.1>Makeup (dB)
+slider9:s_auto=0<0,1,1{Off,On}>Auto makeup
+slider10:s_mix=100<0,100,0.1>Mix (%)
+slider11:s_chan=0<0,3,1{Stereo,Mid only,Side only,Mid and side}>Channels
+slider12:s_link=100<0,100,0.1>Stereo link (%)
+slider13:s_sc=0<0,1,1{Internal,External}>Sidechain
+slider14:s_schp=20<20,500,1:log>Sidechain low cut (Hz)
+slider15:s_listen=0<0,1,1{Off,Sidechain}>Listen
+
+in_pin:left input
+in_pin:right input
+in_pin:sidechain left
+in_pin:sidechain right
+out_pin:left output
+out_pin:right output
+
+@init
+k10 = 10 / log(10);
+k20 = 20 / log(10);
+db20 = log(10) / 20;
+
+// Trapezoidal state-variable high-pass for the sidechain low cut.
+function svf_set(fc, q) instance(k, a1, a2, a3) local(g) (
+  g = tan($pi * fc / srate); k = 1 / q;
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+);
+function svf_hp(v0) instance(k, a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v0 - ic2; v1 = a1 * ic1 + a2 * v3; v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v0 - k * v1 - v2;
+);
+function svf_clear() instance(ic1, ic2) ( ic1 = ic2 = 0; );
+
+// All-pass coefficients of an elliptic half-band filter (Valenzuela and Constantinides): cnt
+// coefficients for a transition band of 0.25 +- tbw of the sample rate, written to dst.
+function agm(a, b) local(t) ( loop(10, t = 0.5 * (a + b); b = sqrt(a * b); a = t; ); a; );
+function halfband_design(dst, cnt, tbw) local(k, q, i, m, num, den, w, x) (
+  k = sqr(tan((1 - 4 * tbw) * $pi / 4));
+  q = exp(-$pi * agm(1, sqrt(1 - k * k)) / agm(1, k));  // nome: exp(-pi K(k') / K(k))
+  i = 1;
+  loop(cnt,
+    num = 0; den = 1; m = 0;
+    loop(10,
+      num += (m & 1 ? -1 : 1) * q ^ (m * (m + 1)) * sin((2 * m + 1) * $pi * i / (2 * cnt + 1));
+      m > 0 ? den += 2 * (m & 1 ? -1 : 1) * q ^ (m * m) * cos(2 * m * $pi * i / (2 * cnt + 1));
+      m += 1;
+    );
+    w = sqr(2 * q ^ 0.25 * num / den);
+    x = sqrt((1 - w * k) * (1 - w / k)) / (1 + w);
+    dst[i - 1] = (1 - x) / (1 + x);
+    i += 1;
+  );
+);
+
+// Peak power: squared magnitude of the analytic signal, from two chains of 6 all-pass sections 90
+// degrees apart from 10 Hz up (the half-band branches shifted by a quarter of the sample rate, the
+// second delayed a sample). The larger of it and the instantaneous square answers onsets at once.
+// A section (c - z^-2) / (1 - c z^-2) only reaches two samples back, so it runs as a one-state section
+// on even and odd samples apart: hpair with the instance e, then with o.
+function hpair(x) instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) local(v, xa, xb) (
+  xa = xb = x;
+  v = xa + hc0 * a0; xa = hc0 * v - a0; a0 = v;   v = xb + hc1 * b0; xb = hc1 * v - b0; b0 = v;
+  v = xa + hc2 * a1; xa = hc2 * v - a1; a1 = v;   v = xb + hc3 * b1; xb = hc3 * v - b1; b1 = v;
+  v = xa + hc4 * a2; xa = hc4 * v - a2; a2 = v;   v = xb + hc5 * b2; xb = hc5 * v - b2; b2 = v;
+  v = xa + hc6 * a3; xa = hc6 * v - a3; a3 = v;   v = xb + hc7 * b3; xb = hc7 * v - b3; b3 = v;
+  v = xa + hc8 * a4; xa = hc8 * v - a4; a4 = v;   v = xb + hc9 * b4; xb = hc9 * v - b4; b4 = v;
+  v = xa + hc10 * a5; xa = hc10 * v - a5; a5 = v; v = xb + hc11 * b5; xb = hc11 * v - b5; b5 = v;
+  ya = xa;
+  xb;
+);
+function hpair_clear() instance(a0, a1, a2, a3, a4, a5, b0, b1, b2, b3, b4, b5, ya) (
+  a0 = a1 = a2 = a3 = a4 = a5 = b0 = b1 = b2 = b3 = b4 = b5 = ya = 0;
+);
+function hilbert_pow(x) instance(d1, odd) local(xa, xb, y) (
+  (odd = !odd) ? ( xb = this.o.hpair(x); xa = this.o.ya; ) : ( xb = this.e.hpair(x); xa = this.e.ya; );
+  y = d1; d1 = xb;  // the second chain's extra sample of delay
+  max(x * x, xa * xa + y * y);
+);
+
+// Detector power of one path: peak power for Clean and Punchy, its mean for Smooth and Glue. The mean
+// always runs, so a change of character continues from it.
+function power(k) instance(ms) local(e) (
+  e = this.hs.hilbert_pow(k);
+  ms += (e - ms) * c_rms;
+  rms_char ? ms : e;
+);
+
+// Static curve: gain reduction (dB, positive) for a level in dB.
+function curve(x) local(o) (
+  o = x - s_thr;
+  o <= -half_knee ? 0 : o >= half_knee ? slope * o : slope * sqr(o + half_knee) / (2 * s_knee);
+);
+// Reduction for a detector power; the log is skipped below the knee.
+function target(e) ( e < lin_start2 ? 0 : curve(k10 * log(e)); );
+
+// Ballistics of one path toward a target reduction t (dB); returns the linear gain.
+function path_gain(t) instance(gr, g, gs, h, hold) local(gt, ar, m) (
+  s_char === 1 ? (
+    // Punchy: attack and release move the linear gain, so deep reduction recovers fast at first
+    gt = t > 0 ? exp(-t * db20) : 1;
+    gt < g ? (
+      g += (gt - g) * c_att; hold = lsamp;
+    ) : hold > 0 ? (
+      hold -= 1;
+    ) : (
+      g += (gt - g) * c_rel;
+      gt === 1 && g > 0.9999999 ? g = 1;
+    );
+    g;
+  ) : (
+    // Smooth: the release slows, up to 4 times, after sustained reduction
+    s_char === 2 ? (
+      h += (min(gr * 0.1, 1) - h) * (gr * 0.1 > h ? c_hup : c_hdn);
+      ar = c_rel / (1 + 3 * h);
+    ) : ar = c_rel;
+    t > gr ? (
+      gr += (t - gr) * c_att; hold = lsamp;
+    ) : hold > 0 ? (
+      hold -= 1;
+    ) : (
+      gr += (t - gr) * ar;
+      t === 0 && gr < 0.000001 ? gr = 0;
+    );
+    s_char === 3 ? (
+      // Glue: a slow branch keeps the reduction of sustained passages and lets it go slowly
+      gs += (t - gs) * (t > gs ? c_gatt : c_grel);
+      t === 0 && gs < 0.000001 ? gs = 0;
+      m = max(gr, gs);
+    ) : m = gr;
+    m > 0 ? exp(-m * db20) : 1;
+  );
+);
+// Carry the current reduction over when the character changes.
+function path_carry() instance(gr, g, gs, h) local(m) (
+  m = char_last === 1 ? -k20 * log(g) : char_last === 3 ? max(gr, gs) : gr;
+  gr = gs = m; g = exp(-m * db20); h = 0;
+);
+function path_reset() instance(gr, g, gs, h, hold, ms) (
+  gr = gs = h = hold = ms = 0; g = 1;
+  this.hs.e.hpair_clear(); this.hs.o.hpair_clear(); this.hs.d1 = this.hs.odd = 0;
+);
+
+// Punchy colour: 2nd and 3rd harmonics that grow with the reduction c, made at twice the sample rate
+// (half-band up and down) so they don't alias, and DC-blocked. The input w passes unchanged.
+function colour(w, c) instance(ux0, uy0, ux1, uy1, ux2, uy2, ux3, uy3, dx0, dy0, dx1, dy1, dx2, dy2, dx3, dy3, x1, y1)
+  local(u0, u1, v, d) (
+  u0 = (w - uy0) * os0 + ux0; ux0 = w; uy0 = u0;
+  u1 = (w - uy1) * os1 + ux1; ux1 = w; uy1 = u1;
+  v = u0; u0 = (v - uy2) * os2 + ux2; ux2 = v; uy2 = u0;
+  v = u1; u1 = (v - uy3) * os3 + ux3; ux3 = v; uy3 = u1;
+  u0 *= c * u0 * (0.1 - 0.04 * u0);
+  u1 *= c * u1 * (0.1 - 0.04 * u1);
+  v = u1; u1 = (v - dy0) * os0 + dx0; dx0 = v; dy0 = u1;
+  v = u1; u1 = (v - dy2) * os2 + dx2; dx2 = v; dy2 = u1;
+  v = u0; u0 = (v - dy1) * os1 + dx1; dx1 = v; dy1 = u0;
+  v = u0; u0 = (v - dy3) * os3 + dx3; dx3 = v; dy3 = u0;
+  d = 0.5 * (u0 + u1);
+  y1 = d - x1 + dc_r * y1; x1 = d;
+  w + y1;
+);
+function colour_clear() instance(ux0, uy0, ux1, uy1, ux2, uy2, ux3, uy3, dx0, dy0, dx1, dy1, dx2, dy2, dx3, dy3, x1, y1) (
+  ux0 = uy0 = ux1 = uy1 = ux2 = uy2 = ux3 = uy3 = dx0 = dy0 = dx1 = dy1 = dx2 = dy2 = dx3 = dy3 = x1 = y1 = 0;
+);
+
+function look_samples() ( min(floor(s_look * 0.001 * srate + 0.5), 2047); );
+
+// memory: lookahead delay 2 x 2048, then the filter designs
+dl_b = 0; dr_b = 2048; coef_b = 4096;
+memset(0, 0, 4096);
+halfband_design(coef_b, 12, 10 / srate);
+hc0 = coef_b[0]; hc1 = coef_b[1]; hc2 = coef_b[2]; hc3 = coef_b[3]; hc4 = coef_b[4]; hc5 = coef_b[5];
+hc6 = coef_b[6]; hc7 = coef_b[7]; hc8 = coef_b[8]; hc9 = coef_b[9]; hc10 = coef_b[10]; hc11 = coef_b[11];
+halfband_design(coef_b, 4, 0.04);
+os0 = coef_b[0]; os1 = coef_b[1]; os2 = coef_b[2]; os3 = coef_b[3];
+dpos = 0;
+pa.path_reset(); pb.path_reset();
+ka_hp.svf_clear(); kb_hp.svf_clear();
+ca.colour_clear(); cb.colour_clear();
+chan_act = s_chan; sc_act = s_sc; listen_act = s_listen; lsamp = look_samples();
+fade = 1; fade_dir = 0;
+mk_g = -1;  // makeup and mix start at their targets
+char_last = s_char;
+link_last = s_link * 0.01;
+
+c_hup = 1 - exp(-1 / srate);
+c_hdn = 1 - exp(-1 / (3 * srate));
+c_gatt = 1 - exp(-1 / (0.3 * srate));
+c_sm = 1 - exp(-1 / (0.02 * srate));
+c_fade = 1 / (0.005 * srate);
+dc_r = exp(-2 * $pi * 5 / srate);
+
+@slider
+slider_show(2048, s_chan === 0);
+slope = 1 - 1 / s_ratio;
+half_knee = 0.5 * s_knee;
+lin_start2 = exp(2 * (s_thr - half_knee) * db20);
+rms_char = s_char >= 2;
+c_rms = 1 - exp(-1 / ((s_char === 2 ? 0.01 : 0.003) * srate));
+c_att = 1 - exp(-1 / (s_att * 0.001 * srate));
+c_rel = 1 - exp(-1 / (s_rel * 0.001 * srate));
+c_grel = 1 - exp(-1 / (max(0.5, 0.005 * s_rel) * srate));
+ka_hp.svf_set(s_schp, 0.7071); kb_hp.svf_set(s_schp, 0.7071);
+mk_t = exp((s_makeup + (s_auto ? 0.5 * curve(0) : 0)) * db20);
+mix_t = s_mix * 0.01;
+link = s_link * 0.01;
+// leaving full link: the right path continues from the shared one
+link !== 1 && link_last === 1 ? ( pb.gr = pa.gr; pb.g = pa.g; pb.gs = pa.gs; pb.h = pa.h; pb.hold = pa.hold; );
+link_last = link;
+s_char !== char_last ? (
+  pa.path_carry(); pb.path_carry();
+  s_char === 1 ? ( ca.colour_clear(); cb.colour_clear(); );
+  char_last = s_char;
+);
+look_t = look_samples();
+s_chan !== chan_act || s_sc !== sc_act || s_listen !== listen_act || look_t !== lsamp ? fade_dir = -1;
+pdc_bot_ch = 0; pdc_top_ch = 2;
+pdc_delay = look_t;
+
+@sample
+// a change of channels, sidechain, listen or lookahead fades out, switches and fades back in; a change of
+// channels or sidechain also resets the detector
+fade_dir !== 0 ? (
+  fade_dir < 0 ? (
+    (fade -= c_fade) <= 0 ? (
+      fade = 0; fade_dir = 1;
+      s_chan !== chan_act || s_sc !== sc_act ? (
+        pa.path_reset(); pb.path_reset(); ka_hp.svf_clear(); kb_hp.svf_clear();
+      );
+      chan_act = s_chan; sc_act = s_sc; listen_act = s_listen; lsamp = look_t;
+    );
+  ) : (
+    (fade += c_fade) >= 1 ? ( fade = 1; fade_dir = 0; );
+  );
+);
+mk_g < 0 ? ( mk_g = mk_t; mix_g = mix_t; );
+mk_g !== mk_t ? ( mk_g += (mk_t - mk_g) * c_sm; abs(mk_t - mk_g) < 0.000001 ? mk_g = mk_t; );
+mix_g !== mix_t ? ( mix_g += (mix_t - mix_g) * c_sm; abs(mix_t - mix_g) < 0.000001 ? mix_g = mix_t; );
+
+// detector inputs: the pair being compressed (left and right, or mid and side), from the main input or the sidechain
+chan_act === 0 ? (
+  sc_act ? ( ka = spl2; kb = spl3; ) : ( ka = spl0; kb = spl1; );
+) : (
+  sc_act ? ( ka = kb = (spl2 + spl3) * 0.5; ) : ( ka = (spl0 + spl1) * 0.5; kb = (spl0 - spl1) * 0.5; );
+);
+ka = ka_hp.svf_hp(ka); kb = kb_hp.svf_hp(kb);
+
+ga = gb = 1;
+chan_act === 0 ? (
+  link === 1 ? (
+    ga = gb = pa.path_gain(target(max(pa.power(ka), pb.power(kb))));
+  ) : (
+    ta = target(pa.power(ka)); tb = target(pb.power(kb));
+    tm = max(ta, tb);
+    ga = pa.path_gain(ta + (tm - ta) * link);
+    gb = pb.path_gain(tb + (tm - tb) * link);
+  );
+) : (
+  chan_act !== 2 ? ga = pa.path_gain(target(pa.power(ka)));
+  chan_act !== 1 ? gb = pb.path_gain(target(pb.power(kb)));
+);
+
+// input delayed by the lookahead
+dl_b[dpos] = spl0; dr_b[dpos] = spl1;
+j = (dpos - lsamp) & 2047;
+xl = dl_b[j]; xr = dr_b[j];
+dpos = (dpos + 1) & 2047;
+
+chan_act === 0 ? ( a = xl * ga; b = xr * gb; ) : ( a = (xl + xr) * 0.5 * ga; b = (xl - xr) * 0.5 * gb; );
+s_char === 1 ? ( a = ca.colour(a, 1 - ga); b = cb.colour(b, 1 - gb); );
+chan_act === 0 ? ( yl = a; yr = b; ) : ( yl = a + b; yr = a - b; );
+yl *= mk_g; yr *= mk_g;
+mix_g !== 1 ? ( yl = xl + (yl - xl) * mix_g; yr = xr + (yr - xr) * mix_g; );
+
+// listen: the detector's input, as left and right
+listen_act ? (
+  chan_act === 0 ? ( yl = ka; yr = kb; ) :
+  chan_act === 3 && !sc_act ? ( yl = ka + kb; yr = ka - kb; ) :
+  ( yl = yr = (chan_act === 2 ? kb : ka); );
+);
+fade_dir !== 0 ? ( yl *= fade; yr *= fade; );
+spl0 = yl; spl1 = yr;
