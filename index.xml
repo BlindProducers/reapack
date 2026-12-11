@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="0aa0f062e6a5d6d714abbf2cc9d042c1e59af0ce">
+<index version="1" name="Blind Producers" commit="0afe382ad6345ec8a6f6bf5e9d0e1d542e4912e3">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -212,6 +212,26 @@
       <version name="1.0" author="Blind Producers" time="2026-12-11T04:50:09Z">
         <changelog><![CDATA[Initial release]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/be0388c00e36a51f2b4c6e05aac2d759ef04467a/EQ/BP%20Analog%20EQ.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Dynamic EQ.jsfx" type="effect" desc="BP Dynamic EQ">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A six-band equalizer whose bands can also follow the level: past its threshold, a dynamic band cuts or boosts by up to its range, and returns as the level falls.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Bell, low and high shelf, low and high cut from 6 to 96 dB/oct or brickwall, notch and tilt. Each band works on both channels, left, right, mid or side.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab A dynamic band follows its own frequency range in the track, or in channels 3-4 for sidechain moves such as dipping a bass when the kick hits.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Show band picks which band's controls are shown. Listen plays what the shown band picks out.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Up to 10 ms of lookahead lets dynamic bands catch fast peaks.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The curves keep their analog shape up to the top octave.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-11T19:38:38Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/0afe382ad6345ec8a6f6bf5e9d0e1d542e4912e3/EQ/BP%20Dynamic%20EQ.jsfx</source>
       </version>
     </reapack>
   </category>
