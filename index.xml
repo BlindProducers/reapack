@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="296cb451795171a38f50c0bacce846633daca861">
+<index version="1" name="Blind Producers" commit="0aa0f062e6a5d6d714abbf2cc9d042c1e59af0ce">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -75,6 +75,42 @@
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Carve.jsfx</source>
       </version>
     </reapack>
+    <reapack name="BP Compressor.jsfx" type="effect" desc="BP Compressor">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A compressor with four characters, external sidechain, mid/side and parallel mix.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Clean is a precise peak compressor. Punchy releases fast from deep reduction and adds harmonics while it compresses. Smooth follows the average level and releases more slowly after long reduction. Glue adds a slow release that holds the reduction of sustained passages, for buses.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Compresses left and right with adjustable stereo link, or mid only, side only, or mid and side separately.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab External sidechain on channels 3-4, a sidechain low cut, Listen, up to 10 ms of lookahead, and Mix for parallel compression.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-11T04:50:09Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/dff20ff8a9c2a27e3d7a6701110a16aaf0407c37/Dynamics/BP%20Compressor.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP De-Esser.jsfx" type="effect" desc="BP De-Esser">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A de-esser for vocals and dialogue with three modes.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Wideband and Split band turn the whole signal, or only the sibilance band, down while sibilance is over a threshold. Relative detection measures the band against the voice under it, so one threshold suits loud and quiet takes. Up to 10 ms of lookahead.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Separate splits the voice into a sibilance layer and the rest, which add back up to the input, and sets a level for each, with no threshold. A compressor and a tone control work on the sibilance alone, and a high shelf brightens the rest without bringing the sibilance back.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Separate has 32 ms of latency at 48 kHz, which REAPER compensates.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-11T04:50:09Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/f35e539f3b6637865788cc7f78ff031fc7dcfc46/Dynamics/BP%20De-Esser.jsfx</source>
+      </version>
+    </reapack>
     <reapack name="BP Ducker.jsfx" type="effect" desc="BP Ducker">
       <metadata>
         <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
@@ -90,6 +126,24 @@
       <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
         <changelog><![CDATA[Initial release]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Ducker.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Gate.jsfx" type="effect" desc="BP Gate">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A gate, expander and ducker built to stay transparent. Lookahead opens it before each hit so onsets pass untouched, smooth gain curves keep it free of clicks, and hysteresis and hold stop it chattering.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Gate, Expander or Duck mode, with Range, Hysteresis, Hold, and an Auto release that follows how fast each note decays.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab External sidechain on channels 3-4, sidechain low and high cut, and Listen.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Up to 10 ms of lookahead, 3 ms by default.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-11T04:50:09Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/fff3be63e3f7dc0be3a84e08a9085dad91c4e9a2/Dynamics/BP%20Gate.jsfx</source>
       </version>
     </reapack>
     <reapack name="BP Lift.jsfx" type="effect" desc="BP Lift">
@@ -120,6 +174,44 @@
       <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
         <changelog><![CDATA[Initial release]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Dynamics/BP%20Transient%20Shaper.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="EQ">
+    <reapack name="BP Air.jsfx" type="effect" desc="BP Air">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Adds presence and air that follow the material. Quiet high-frequency detail gets the full boost, while loud peaks and S sounds get less, so the top end opens up without getting harsh.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Presence lifts the upper mids around 5 kHz, and Air is a shelf from 12 kHz. Link moves both together.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sibilance protection holds the boost back on S sounds.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Works on left and right, or on the mid or the side alone. No latency.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-11T04:50:09Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/e68940c8eab829a4e48231a70a6e98a4a0b2a77d/EQ/BP%20Air.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Analog EQ.jsfx" type="effect" desc="BP Analog EQ">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 An equalizer with the sound of analog hardware: broad bands on stepped frequencies, and an output stage with an amplifier and a transformer that add harmonics, more as Drive goes up.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Console style: high-pass, low shelf, mid and high shelf. Mostly 3rd harmonics, with extra weight on loud bass.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tube style: low boost and cut on one frequency, high boost with width, high cut and three mid bands. Mostly 2nd harmonics.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The saturation runs at twice the sample rate to keep aliasing down, and the curves keep their analog shape up to the top octave.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-11T04:50:09Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/be0388c00e36a51f2b4c6e05aac2d759ef04467a/EQ/BP%20Analog%20EQ.jsfx</source>
       </version>
     </reapack>
   </category>
@@ -340,6 +432,28 @@
       <version name="1.0" author="Blind Producers" time="2026-11-30T22:52:31Z">
         <changelog><![CDATA[Initial release]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Time/BP%20Tape%20Stop.jsfx</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Vocal">
+    <reapack name="BP Vocal Strip.jsfx" type="effect" desc="BP Vocal Strip">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A vocal chain in one plugin: high-pass, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay and reverb, then output gain, resonance cut and limiter, in that order. Each module has an on/off switch, and a module that is off uses no CPU. The defaults switch on every module except pitch correction.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long reduction, and sets its own makeup gain to keep the voice as loud as before. The de-esser turns the top end down while sibilance stands out from the voice under it.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Saturation runs at twice the sample rate, with a mix for parallel saturation. Presence and air give quiet detail the full boost and hold back on loud peaks and S sounds.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The doubler adds two drifting copies to the left and right. The parallel compressor blends a heavily compressed copy at the same loudness. The delay and reverb come after the compressors, so their tails are not compressed. The delay follows the project tempo or runs in milliseconds, in ping-pong, stereo or mono, with filters, ducking, tape wow and drive. The reverb is a plate or a hall, with ducking.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The multiband compressor raises the quiet parts and turns down the loud parts of three bands, each around its own typical level, at the same loudness. The resonance cut turns down narrow peaks that stand out around a chosen frequency, with a delta to hear what it removes. The limiter keeps peaks under a ceiling with 1.5 ms of lookahead.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab 6.5 ms of latency, 17 ms with the defaults, which REAPER compensates. Pitch correction adds 6 to 25 ms at 48 kHz, depending on Pitch range, and the resonance cut 512 samples.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-11T04:50:09Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/0aa0f062e6a5d6d714abbf2cc9d042c1e59af0ce/Vocal/BP%20Vocal%20Strip.jsfx</source>
       </version>
     </reapack>
   </category>
