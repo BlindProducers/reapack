@@ -1,0 +1,397 @@
+desc:BP Halftime
+author: Blind Producers
+version: 1.0
+tags: halftime half-speed slowdown tempo-synced reverse
+changelog:
+  Initial release
+about:
+  A tempo-synced half-speed effect. It plays a track at half speed or slower, with speed and pitch falling together as on tape, and restarts on the beat grid so it stays in time with the song.
+  - Loop: how often playback restarts, from a 1/32 note to 16 bars, with triplet and dotted lengths. Each loop plays its start slowed down to fill the loop: the first half in 2x. To slow a whole phrase, set Loop to twice its length.
+  - Mode: 1.5x (a fifth down; straight rhythms turn into triplets), 2x (half speed, an octave down), 3x, 4x or 8x. 1x changes the sound only in Reverse.
+  - Direction: Reverse plays the audio before each loop start backwards.
+  - Smooth: Sustain crossfades into each loop over Smooth time; long times swell. Percussive fades to the dry track before each loop, so the next downbeat keeps its attack; long times flutter between dry and slowed.
+  - Band split low and high: only the band between them is slowed, and the rest stays dry. Band solo plays only the slowed band.
+  - Power switches the effect over Fade in and Fade out, from Instant to 16 bars. Switching during a fade turns it around without a jump. A dry/wet mix blends the result.
+  - A sinc interpolator does the resampling. Works only while REAPER plays. A loop that needs more than 120 seconds of audio is halved: Reverse needs up to twice the loop length. Adds 32 samples of latency, which REAPER compensates.
+
+slider1:power=1<0,1,1{Off,On}>Power
+slider2:loop_i=13<0,17,1{1/32,1/16 triplet,1/16,1/8 triplet,1/16 dotted,1/8,1/4 triplet,1/8 dotted,1/4,1/2 triplet,1/4 dotted,1/2,1/2 dotted,1 bar,2 bars,4 bars,8 bars,16 bars}>Loop
+slider3:mode_i=2<0,5,1{1x,1.5x,2x,3x,4x,8x}>Mode
+slider4:dir_i=0<0,1,1{Forward,Reverse}>Direction
+slider5:sm_mode=1<0,2,1{Off,Sustain,Percussive}>Smooth
+slider6:sm_ms=4.4<0.5,2000,0.1:log>Smooth time (ms)
+slider7:band_lo=20<20,20000,1:log>Band split low (Hz)
+slider8:band_hi=20000<20,20000,1:log>Band split high (Hz)
+slider9:solo=0<0,1,1{Off,On}>Band solo
+slider10:fade_in_i=1<0,10,1{Instant,Fast,1/16,1/8,1/4,1/2,1 bar,2 bars,4 bars,8 bars,16 bars}>Fade in
+slider11:fade_out_i=1<0,10,1{Instant,Fast,1/16,1/8,1/4,1/2,1 bar,2 bars,4 bars,8 bars,16 bars}>Fade out
+slider12:mix_pc=100<0,100,0.1>Mix (%)
+
+options:maxmem=33554432
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// How it works. The band to slow (the whole input unless Band split is set) goes into a ring
+// buffer. A read head plays it back: at each loop start the head starts at the live input, then
+// falls behind it by 1 - 1/Mode samples per sample (Forward) or 1 + 1/Mode (Reverse). Loop starts
+// lie on the project's beat grid: multiples of the loop length inside each bar, or of the bar
+// count for loops of a bar or more.
+//
+// Every Mode moves the head by a whole number of 1/24 samples per sample, and each loop starts on
+// a whole sample, so the head only ever reads at 24 fractional positions. Each has its own row of
+// a 64-tap Kaiser-windowed sinc (error under -92 dB up to 90 % of Nyquist); whole positions read
+// the sample itself. The sinc needs 32 samples ahead of the head, so dry and wet are delayed by
+// 32 samples (pdc_delay), and the grid is placed on that delayed output.
+//
+// Smooth Sustain: at a loop start the old head plays on and crossfades into the new one.
+// Percussive: before a loop start the head crossfades to the live band, which is where the new
+// head starts, so the downbeat passes untouched. Crossfades go from equal gain, when the two
+// signals are close in time and alike, to equal power at 10 ms apart or more; Mix does the same.
+//
+// The ring grows when a setting needs more history (loop length, tempo, Mode, Direction, Smooth),
+// up to 120 s, so memory is only taken when used; a loop that would need more is halved. Memory and variables persist across @init because
+// @serialize exists, so the sinc table is built once; @init (also run on playback start) resets
+// the stream.
+
+KN = 64;              // sinc taps
+KM = 32;              // half the taps, and the latency in samples
+NPH = 24;             // head positions per sample
+KBETA = 10;           // Kaiser window shape
+EPS = 0.0000001;      // grid tolerance in quarter notes, far below a sample
+JUMP_QN = 0.01;       // a beat_position step this far off the expected one is a seek
+MAXLAG_S = 120;       // most history the ring holds, in seconds
+
+TAB = 0;              // NPH rows of KN taps; row r reads r / NPH of a sample past a whole one
+DRY_L = 1536;         // short rings for the dry input and the part outside the band
+DRY_R = 1600;
+LH_L = 1664;
+LH_R = 1728;
+SRN = 64;             // their length (more than KM)
+LOOPQ = 1792;         // Loop lengths in quarter notes; negative: bars
+FADEQ = 1824;         // Fade lengths in quarter notes; negative: bars
+PW_O = 2048;          // Power changes in this block: offsets
+PW_V = 6144;          // and values
+BUF_L = 16384;        // band rings (BUF_R follows, placed in setup_rate)
+MEM_END = 33554432;   // options:maxmem
+
+LOOPQ[0] = 0.125;   LOOPQ[1] = 1 / 6;   LOOPQ[2] = 0.25;    LOOPQ[3] = 1 / 3;
+LOOPQ[4] = 0.375;   LOOPQ[5] = 0.5;     LOOPQ[6] = 2 / 3;   LOOPQ[7] = 0.75;
+LOOPQ[8] = 1;       LOOPQ[9] = 4 / 3;   LOOPQ[10] = 1.5;    LOOPQ[11] = 2;
+LOOPQ[12] = 3;      LOOPQ[13] = -1;     LOOPQ[14] = -2;     LOOPQ[15] = -4;
+LOOPQ[16] = -8;     LOOPQ[17] = -16;
+FADEQ[0] = 0;       FADEQ[1] = 0;       FADEQ[2] = 0.25;    FADEQ[3] = 0.5;
+FADEQ[4] = 1;       FADEQ[5] = 2;       FADEQ[6] = -1;      FADEQ[7] = -2;
+FADEQ[8] = -4;      FADEQ[9] = -8;      FADEQ[10] = -16;
+
+function bessel_i0(x) local(s, t, k) (
+  s = 1; t = 1; k = 1;
+  loop(40, t *= (0.5 * x / k) * (0.5 * x / k); s += t; k += 1;);
+  s;
+);
+
+function build_table() local(r, j, t, h, sum, row, ib) (
+  ib = 1 / bessel_i0(KBETA);
+  r = 1;
+  loop(NPH - 1,
+    row = TAB + r * KN;
+    sum = 0; j = 0;
+    loop(KN,
+      t = j - (KM - 1) - r / NPH;
+      h = sin($pi * t) / ($pi * t) * bessel_i0(KBETA * sqrt(max(0, 1 - (t / KM) * (t / KM)))) * ib;
+      row[j] = h; sum += h; j += 1;
+    );
+    j = 0; loop(KN, row[j] /= sum; j += 1;);
+    r += 1;
+  );
+);
+
+// Splits one channel: band goes to the ring, lh (low plus high, outside the band) stays dry.
+// Linkwitz-Riley crossovers, 24 dB per octave; the low part passes the high crossover's allpass,
+// so lh plus band is an allpass of the input. Topology-preserving SVFs, Butterworth stages.
+function svf(v0, c1, c2, c3) instance(ic1, ic2, v1, v2) local(v3) (
+  v3 = v0 - ic2;
+  v1 = c1 * ic1 + c2 * v3;
+  v2 = ic2 + c2 * ic1 + c3 * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+);
+
+function split(x) instance(s1, s2, s3, t1, t2, t3, ap, band, lh) local(lo, rest, hp) (
+  split_lo ? (
+    s1.svf(x, LO_C1, LO_C2, LO_C3);
+    hp = x - SQ2 * s1.v1 - s1.v2;
+    s2.svf(s1.v2, LO_C1, LO_C2, LO_C3); lo = s2.v2;
+    s3.svf(hp, LO_C1, LO_C2, LO_C3); rest = hp - SQ2 * s3.v1 - s3.v2;
+  ) : (
+    lo = 0; rest = x;
+  );
+  split_hi ? (
+    t1.svf(rest, HI_C1, HI_C2, HI_C3);
+    hp = rest - SQ2 * t1.v1 - t1.v2;
+    t2.svf(t1.v2, HI_C1, HI_C2, HI_C3); band = t2.v2;
+    t3.svf(hp, HI_C1, HI_C2, HI_C3);
+    lh = hp - SQ2 * t3.v1 - t3.v2;
+    split_lo ? (ap.svf(lo, HI_C1, HI_C2, HI_C3); lh += lo - 2 * SQ2 * ap.v1;);
+  ) : (
+    band = rest; lh = lo;
+  );
+);
+
+function clear_split() instance(s1, s2, s3, t1, t2, t3, ap) (
+  s1.ic1 = s1.ic2 = s2.ic1 = s2.ic2 = s3.ic1 = s3.ic2 = 0;
+  t1.ic1 = t1.ic2 = t2.ic1 = t2.ic2 = t3.ic1 = t3.ic2 = 0;
+  ap.ic1 = ap.ic2 = 0;
+);
+
+function reset_stream() (
+  wi = 0; si = 0;
+  memset(BUF_L, 0, BLEN + KN); memset(BUF_R, 0, BLEN + KN);
+  memset(DRY_L, 0, 4 * SRN);
+  spl_l.clear_split(); spl_r.clear_split();
+  cur_lag = 0; old_lag = 0; fading = 0;
+  was_playing = 0; restart_req = 0; gp = 0; pu = 0;
+  pw_amt = power >= 0.5;
+  mix_s = -1; sv = -1; wet_prev = -1;
+);
+
+function setup_rate() (
+  cur_sr = srate;
+  RMAX = min(ceil(MAXLAG_S * srate) + 8 * KN, floor((MEM_END - BUF_L) / 2) - 2 * KN);
+  BUF_R = BUF_L + RMAX + KN;                // each ring has KN guard samples
+  BLEN = min(RMAX, 65536);                  // grows on demand
+  MAXLAG = BLEN - 2 * KN - 8;
+  FAST = max(1, floor(0.005 * srate));      // the Fast fade, jumps and switches: 5 ms
+  LAG_EP = NPH * 0.01 * srate;              // lag (1/NPH samples) where fades reach equal power
+  MIX_A = 1 - exp(-1 / (0.01 * srate));     // Mix smoothing
+  reset_stream();
+);
+
+// Makes the rings at least nl samples long, keeping their history in order.
+function grow_ring(nl) local(dd) (
+  nl = min(RMAX, max(nl, 2 * BLEN));
+  nl > BLEN ? (
+    dd = nl - BLEN;
+    memcpy(BUF_L + wi + dd, BUF_L + wi, BLEN - wi);
+    memcpy(BUF_R + wi + dd, BUF_R + wi, BLEN - wi);
+    memset(BUF_L + wi, 0, dd); memset(BUF_R + wi, 0, dd);
+    BLEN = nl;
+    memcpy(BUF_L + BLEN, BUF_L, KN); memcpy(BUF_R + BLEN, BUF_R, KN);
+    MAXLAG = BLEN - 2 * KN - 8;
+  );
+);
+
+// The grid: the latest loop start at or before beat p, and the one after loop start p.
+function seg_start(p) local(bs) (
+  lq >= qpb - EPS ? (
+    floor((p + EPS) / lq) * lq;
+  ) : (
+    bs = floor((p + EPS) / qpb) * qpb;
+    bs + floor((p - bs + EPS) / lq) * lq;
+  );
+);
+
+function seg_next(p) local(bs) (
+  lq >= qpb - EPS ? p + lq : (
+    bs = floor((p + EPS) / qpb) * qpb;
+    min(p + lq, bs + qpb);
+  );
+);
+
+// A new head at the live input; with xf > 0 the old one plays on and fades out over xf samples.
+function start_loop(xf) (
+  xf > 0 ? (
+    old_lag = cur_lag; fading = 1; xf_n = 0; xf_len = xf;
+    xf_k = min(1, old_lag / LAG_EP);
+  ) : (
+    fading = 0;
+  );
+  cur_lag = 0;
+);
+
+// Reads the band ring lag / NPH samples behind the output position into hl, hr.
+function head_read(lag) local(li, lf, p, row) (
+  li = floor(lag / NPH); lf = lag - li * NPH;
+  p = wi - KM - li;
+  lf > 0 ? (
+    p -= KM;
+    p < 0 ? p += BLEN;
+    row = TAB + (NPH - lf) * KN;
+    hl = mem_multiply_sum(row, BUF_L + p, KN);
+    hr = mem_multiply_sum(row, BUF_R + p, KN);
+  ) : (
+    p < 0 ? p += BLEN;
+    hl = BUF_L[p]; hr = BUF_R[p];
+  );
+);
+
+// row 12 is all zeros until the table is built
+TAB[12 * KN + KM - 1] == 0 ? build_table();
+SQ2 = sqrt(2);
+setup_rate();
+pdc_delay = KM; pdc_bot_ch = 0; pdc_top_ch = 2;
+
+@slider
+// head step per sample, in 1/NPH samples of lag: Mode's speed is NPH - step_a over NPH
+step_a = mode_i == 0 ? 24 : mode_i == 1 ? 16 : mode_i == 2 ? 12 : mode_i == 3 ? 8 : mode_i == 4 ? 6 : 3;
+head_step = dir_i >= 0.5 ? NPH + step_a : NPH - step_a;
+lag_rate = head_step / NPH;
+n_sm = sm_mode >= 0.5 ? max(1, floor(sm_ms * 0.001 * srate)) : 0;
+mix_t = min(max(mix_pc * 0.01, 0), 1);
+solo_t = solo >= 0.5;
+f_lo = min(min(band_lo, band_hi), 0.45 * srate);
+f_hi = min(max(band_lo, band_hi), 0.45 * srate);
+split_lo = f_lo > 20.5;
+split_hi = max(band_lo, band_hi) < 19999.5 && f_hi > f_lo;
+g = tan($pi * f_lo / srate);
+LO_C1 = 1 / (1 + g * (g + SQ2)); LO_C2 = g * LO_C1; LO_C3 = g * LO_C2;
+g = tan($pi * f_hi / srate);
+HI_C1 = 1 / (1 + g * (g + SQ2)); HI_C2 = g * HI_C1; HI_C3 = g * HI_C2;
+
+@block
+srate != cur_sr ? setup_rate();
+mix_s < 0 ? mix_s = mix_t;
+sv < 0 ? sv = solo_t;
+
+tp = tempo > 0 ? tempo : 120;
+spb = 60 * srate / tp;                     // samples per quarter note
+db = 1 / spb;                              // quarter notes per sample
+qpb = (ts_num > 0 ? ts_num : 4) * 4 / (ts_denom > 0 ? ts_denom : 4);
+
+// Loop length, halved while its heads would need more history than the ring can hold. A head
+// falls furthest behind at the end of its loop and during the crossfade after it. The ring keeps
+// at least what Reverse 1x needs at this loop length, and at 4 bars, so switching Mode, Direction
+// or to a loop of up to 4 bars finds the audio a reversed loop reads before its start.
+lq = LOOPQ[loop_i];
+lq < 0 ? lq *= -qpb;
+xf_max = max(FAST, sm_mode > 0.5 && sm_mode < 1.5 ? n_sm : 0);
+while (lq > 0.01 && (lq * spb + min(xf_max, lq * spb)) * lag_rate + 8 * KN > RMAX) (lq *= 0.5;);
+need = min(RMAX, ceil((max(lq, 4 * qpb) * spb + xf_max) * 2) + 8 * KN);
+need > BLEN ? grow_ring(need);
+
+fq = FADEQ[fade_in_i];
+fd_in = fade_in_i < 0.5 ? 1 : fade_in_i < 1.5 ? 1 / FAST : 1 / max(1, (fq < 0 ? -fq * qpb : fq) * spb);
+fq = FADEQ[fade_out_i];
+fd_out = fade_out_i < 0.5 ? 1 : fade_out_i < 1.5 ? 1 / FAST : 1 / max(1, (fq < 0 ? -fq * qpb : fq) * spb);
+
+// beat_position is the time of the audio entering this block; the grid sits on the output, KM later
+playing = play_state == 1 || play_state == 5;
+playing ? (
+  bo = beat_position - KM * db;
+  (!was_playing || abs(beat_position - bp_expect) > JUMP_QN) ? (
+    restart_req = 1;
+    seg_s = seg_start(bo);
+  ) : (
+    seg_s = seg_start(bo - db);
+  );
+  b_next = seg_next(seg_s);
+  seg_n = (b_next - seg_s) * spb;
+  bp_expect = beat_position + samplesblock * db;
+);
+was_playing = playing;
+
+// Power changes inside the block, sample-accurate
+pw_n = 0;
+while (pw_n < 4096 && (pw_off = slider_next_chg(1, pw_nv)) > 0) (
+  PW_O[pw_n] = pw_off; PW_V[pw_n] = pw_nv; pw_n += 1;
+);
+pw_k = 0; pw_cur = power; sidx = 0;
+
+@sample
+spl_l.split(spl0); spl_r.split(spl1);
+BUF_L[wi] = spl_l.band; BUF_R[wi] = spl_r.band;
+wi < KN ? (BUF_L[BLEN + wi] = spl_l.band; BUF_R[BLEN + wi] = spl_r.band;);
+DRY_L[si] = spl0; DRY_R[si] = spl1; LH_L[si] = spl_l.lh; LH_R[si] = spl_r.lh;
+
+// the delayed signals at the output position
+ri = (si - KM) & (SRN - 1);
+dl = DRY_L[ri]; dr = DRY_R[ri]; lhl = LH_L[ri]; lhr = LH_R[ri];
+ri = wi - KM; ri < 0 ? ri += BLEN;
+bdl = BUF_L[ri]; bdr = BUF_R[ri];
+
+pu = 0;
+playing ? (
+  restart_req ? (
+    start_loop(gp > 0 ? FAST : 0); restart_req = 0;
+  ) : bo + EPS >= b_next ? (
+    seg_s = b_next; b_next = seg_next(seg_s); seg_n = (b_next - seg_s) * spb;
+    start_loop(sm_mode > 0.5 && sm_mode < 1.5 ? min(n_sm, seg_n) : 0);
+  );
+  sm_mode >= 1.5 ? (
+    // Percussive: toward the live band over the last n samples before the next loop start
+    pn = min(n_sm, seg_n);
+    rem = (b_next - bo) * spb;
+    rem < pn ? pu = 1 - rem / pn;
+  );
+  bo += db;
+  gp < 1 ? gp = min(1, gp + 1 / FAST);
+) : (
+  gp > 0 ? gp = max(0, gp - 1 / FAST);
+);
+
+while (pw_k < pw_n && PW_O[pw_k] <= sidx) (pw_cur = PW_V[pw_k]; pw_k += 1;);
+sidx += 1;
+pw_cur >= 0.5 ? (
+  pw_amt < 1 ? pw_amt = min(1, pw_amt + fd_in);
+) : (
+  pw_amt > 0 ? pw_amt = max(0, pw_amt - fd_out);
+);
+mix_s != mix_t ? (
+  mix_s += MIX_A * (mix_t - mix_s);
+  abs(mix_t - mix_s) < 0.000001 ? mix_s = mix_t;
+);
+sv != solo_t ? (sv = solo_t > sv ? min(1, sv + 1 / FAST) : max(0, sv - 1 / FAST););
+
+wet_amt = mix_s * pw_amt * gp;
+wet_amt != wet_prev ? (
+  wet_prev = wet_amt;
+  gw_ep = sin(0.5 * $pi * wet_amt); gd_ep = cos(0.5 * $pi * wet_amt);
+);
+
+wet_amt > 0 ? (
+  head_read(cur_lag); wl = hl; wr = hr;
+  lag_e = cur_lag;
+  fading ? (
+    xt = (xf_n + 1) / (xf_len + 1);
+    gi = 0.5 - 0.5 * cos($pi * xt); go = 1 - gi;
+    gi += xf_k * (sin(0.5 * $pi * xt) - gi);
+    go += xf_k * (cos(0.5 * $pi * xt) - go);
+    head_read(old_lag);
+    wl = wl * gi + hl * go; wr = wr * gi + hr * go;
+    lag_e = gi * cur_lag + go * old_lag;
+  );
+  pu > 0 ? (
+    k_pu = min(1, lag_e / LAG_EP);
+    gi = 0.5 - 0.5 * cos($pi * pu); go = 1 - gi;
+    gi += k_pu * (sin(0.5 * $pi * pu) - gi);
+    go += k_pu * (cos(0.5 * $pi * pu) - go);
+    wl = wl * go + bdl * gi; wr = wr * go + bdr * gi;
+    lag_e *= 1 - pu;
+  );
+  k_mix = min(1, lag_e / LAG_EP);
+  gd = 1 - wet_amt + k_mix * (gd_ep - 1 + wet_amt);
+  gw = wet_amt + k_mix * (gw_ep - wet_amt);
+) : (
+  gd = 1; gw = 0; wl = wr = 0;
+);
+
+gp > 0 ? (
+  cur_lag += head_step;
+  cur_lag > MAXLAG * NPH ? start_loop(FAST);
+  fading ? (
+    old_lag += head_step;
+    (xf_n += 1) >= xf_len ? fading = 0;
+  );
+);
+
+spl0 = (1 - sv) * (lhl + gd * bdl) + sv * gd * dl + gw * wl;
+spl1 = (1 - sv) * (lhr + gd * bdr) + sv * gd * dr + gw * wr;
+(wi += 1) >= BLEN ? wi = 0;
+si = (si + 1) & (SRN - 1);
+
+@serialize
+// nothing to store; the section keeps memory and variables across @init
+file_var(0, ser_none);

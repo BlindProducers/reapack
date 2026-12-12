@@ -72,6 +72,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 
 ### Time
 
+- **BP Halftime**: a tempo-synced half-speed effect. It plays a track at half speed or slower (1.5x to 8x, with the pitch falling with the speed) and restarts on the beat grid every 1/32 note to 16 bars, with triplet and dotted lengths, so it stays in time with the song. Reverse playback, crossfade smoothing with Sustain and Percussive modes, a band split that slows only one frequency range, Power with fade in and fade out from instant to 16 bars, and a dry/wet mix. Useful for half-time drops and octave-down layers.
 - **BP Tape Stop**: a tape stop and tape start effect driven by one automatable parameter, Playrate (100 % to 0 %), with sinc interpolation and an optional resync to the track at 100 %. Useful to end a section or to lead into a drop.
 
 ### Vocal
