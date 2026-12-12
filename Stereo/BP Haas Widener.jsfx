@@ -5,10 +5,10 @@ tags: stereo widener haas delay mid side mono compatible
 changelog:
   Initial release
 about:
-  Widens a sound with a short delay on the left and a longer one on the right, added to the side signal only. The mono sum stays exactly the input, so the sound doesn't change in mono.
+  A mono-compatible Haas stereo widener. It widens a sound with a short delay on the left and a longer one on the right, added to the side signal only. The mono sum stays exactly the input, so the sound doesn't change in mono. Useful to widen a mono synth or a backing vocal.
   - Left and right delays from 0.1 to 40 ms.
   - Width from 0 to 200 %.
-  - Low cut and high cut on the widening, with one slope from 6 to 48 dB/oct for both.
+  - Low cut and high cut filters on the widening, with one slope from 6 to 48 dB/oct for both.
 slider1:s_left=4.5<0.1,40,0.1>Left delay (ms)
 slider2:s_right=10<0.1,40,0.1>Right delay (ms)
 slider3:s_width=100<0,200,1>Width (%)

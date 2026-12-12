@@ -5,8 +5,12 @@ tags: reverb freeze granular grains ambient hall room modulation
 changelog:
   Initial release
 about:
-  A lush, modulated reverb that goes from a tight room to endless soundscapes, with Freeze to hold the tail.
-  - The granular section, off by default, plays grains from the reverb tail or the input: pitched, reversed and scattered across the stereo field, and fed back into the reverb if you want clouds that build on themselves.
+  An algorithmic reverb with modulation, freeze and a granular section. It goes from a short room to very long tails.
+  - Reverb: size, decay, pre-delay, diffusion, damping, modulation depth and rate, low cut and high cut filters, and width.
+  - Freeze holds the reverb tail.
+  - Grains: the granular section, off by default, plays grains from the reverb tail or from the input. You control grain size, density, spray, pitch with randomization and quantize, reverse, shape and stereo spread.
+  - Grains into reverb feeds the grains back into the reverb, so they build on themselves.
+  - There is also a dry/wet mix and an output gain.
 
 slider1:s_size=55<0,100,0.1>Size (%)
 slider2:s_decay=3.5<0.1,100,0.01:log>Decay (s)

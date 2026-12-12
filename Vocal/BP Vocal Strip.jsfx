@@ -5,12 +5,16 @@ tags: vocal channel strip high-pass gate expander pitch correction compressor pa
 changelog:
   Initial release
 about:
-  A vocal chain in one plugin: high-pass, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay and reverb, then output gain, resonance cut and limiter, in that order. Each module has an on/off switch, and a module that is off uses no CPU. The defaults switch on every module except pitch correction.
-  - The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long reduction, and sets its own makeup gain to keep the voice as loud as before. The de-esser turns the top end down while sibilance stands out from the voice under it.
-  - Saturation runs at twice the sample rate, with a mix for parallel saturation. Presence and air give quiet detail the full boost and hold back on loud peaks and S sounds.
-  - The doubler adds two drifting copies to the left and right. The parallel compressor blends a heavily compressed copy at the same loudness. The delay and reverb come after the compressors, so their tails are not compressed. The delay follows the project tempo or runs in milliseconds, in ping-pong, stereo or mono, with filters, ducking, tape wow and drive. The reverb is a plate or a hall, with ducking.
-  - The multiband compressor raises the quiet parts and turns down the loud parts of three bands, each around its own typical level, at the same loudness. The resonance cut turns down narrow peaks that stand out around a chosen frequency, with a delta to hear what it removes. The limiter keeps peaks under a ceiling with 1.5 ms of lookahead.
-  - 6.5 ms of latency, 17 ms with the defaults, which REAPER compensates. Pitch correction adds 6 to 25 ms at 48 kHz, depending on Pitch range, and the resonance cut 512 samples.
+  A vocal channel strip: a complete vocal chain in one plugin. Useful to get a vocal mix done in a few seconds.
+  - Modules, in signal order: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter.
+  - Each module has an on/off switch, and a module that is off uses no CPU. By default every module is on except pitch correction.
+  - The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long gain reduction, and sets its own makeup gain to keep the voice as loud as before. The de-esser turns the top end down while sibilance stands out from the voice under it.
+  - The EQ has a low band, a mid band with adjustable frequency and a high band. Saturation has Console and Tube styles, runs at 2x oversampling and has a mix control for parallel saturation. Presence and air give quiet detail the full boost and hold back on loud peaks and S sounds.
+  - The doubler adds two drifting copies, one on the left and one on the right. The parallel compressor blends in a heavily compressed copy at the same loudness.
+  - The multiband compressor works on three bands, each around its own typical level: it raises the quiet parts (upward) and turns down the loud parts (downward), at the same loudness.
+  - The delay and reverb come after the compressors, so their tails are not compressed. The delay follows the project tempo or runs in milliseconds, in ping-pong, stereo or mono, with filters, ducking, tape wow and drive. The reverb is a plate or a hall, with pre-delay, filters, width and ducking.
+  - The resonance cut turns down narrow peaks that stand out around a chosen frequency, with a delta switch to hear what it removes. The limiter keeps peaks under a ceiling with 1.5 ms of lookahead.
+  - 6.5 ms of latency, 17 ms with the defaults, which REAPER compensates for. Pitch correction adds 6 to 25 ms at 48 kHz, depending on Pitch range, and the resonance cut 512 samples.
 
 slider1:s_hp=1<0,1,1{Off,On}>High-pass
 slider2:s_hpf=118<20,500,1:log>High-pass frequency (Hz)

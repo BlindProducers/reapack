@@ -5,10 +5,12 @@ tags: air presence enhancer exciter brightness vocal mix
 changelog:
   Initial release
 about:
-  Adds presence and air that follow the material. Quiet high-frequency detail gets the full boost, while loud peaks and S sounds get less, so the top end opens up without getting harsh.
-  - Presence lifts the upper mids around 5 kHz, and Air is a shelf from 12 kHz. Link moves both together.
-  - Sibilance protection holds the boost back on S sounds.
-  - Works on left and right, or on the mid or the side alone. No latency.
+  A dynamic high-frequency enhancer. The presence and air it adds adapt to the signal: quiet high-frequency detail gets the full boost, while loud peaks and S sounds get less. Useful to brighten a vocal without bringing up the sibilance.
+  - Presence boosts the upper mids around 5 kHz, and Air is a shelf from 12 kHz. Link moves both together.
+  - Sibilance protection limits the boost on S sounds.
+  - Channels: stereo, mid only or side only.
+  - Listen plays only what the plugin adds.
+  - No latency.
 
 slider1:s_pres=3<0,12,0.1>Presence (dB)
 slider2:s_air=6<0,12,0.1>Air (dB)

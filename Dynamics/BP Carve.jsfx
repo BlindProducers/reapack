@@ -5,9 +5,12 @@ tags: resonance suppressor dynamic eq spectral sidechain ducking unmasking
 changelog:
   Initial release
 about:
-  Cuts resonances as they happen, and makes room for another track by dipping the frequencies that track is using.
-  - Resonances: raise Depth for stronger cuts, lower Threshold to catch smaller peaks, and set Sharpness for broad smoothing (low) or narrow peaks (high). Listen set to Removed plays only what the plugin takes out.
-  - Making room: send the other track to channels 3 and 4 of this track, which needs 4 channels. For ducking only, set Depth to 0.
+  A dynamic resonance suppressor with a sidechain input. It attenuates resonant peaks as they appear, and it can make room for another track by ducking the frequencies that track is using. Useful to make room for a vocal in a busy mix.
+  - Resonance suppression: Depth sets the strength of the cuts and Threshold how small a peak gets caught. Sharpness goes from broad smoothing (low) to narrow cuts on single peaks (high). Attack, Release and the frequency range to work on are adjustable.
+  - Sidechain ducking: send the other track to channels 3-4 of this track, which needs 4 channels. Sidechain depth and Sidechain threshold set how much it ducks. For ducking only, set Depth to 0.
+  - Stereo processes the channels linked, as left and right, or as mid and side.
+  - Listen set to Removed plays only what the plugin takes out.
+  - There is also a Resolution setting, a dry/wet mix and an output gain.
 
 slider1:depth=6<0,20,0.1>Depth (dB)
 slider2:sharp=50<0,100,1>Sharpness (%)

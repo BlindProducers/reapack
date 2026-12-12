@@ -5,13 +5,14 @@ tags: sub bass dubstep distortion low-pass harmonics stereo noise ring-modulatio
 changelog:
   Initial release
 about:
-  A sub bass chain in one plugin: drive, a steep low-pass, harmonics, two parallel layers and a two-band limiter. The input is summed to mono.
-  - Sub: clipping drive from hard to soft, then a 12 to 96 dB/oct low-pass with adjustable resonance.
-  - Harmonics: adds harmonics that follow the sub's level, and a bell to cut or boost the harmonics' range.
-  - Stereo harmonics: harmonics spread across the stereo field, kept mono below a set frequency, with a high cut.
-  - Noise layer: the distorted sub plus white noise ring-modulated by the sub, through a steep low cut and an optional high cut.
-  - Ring mod layer: the sub ring-modulated by a sine from 20 Hz to 5 kHz, through a steep low cut.
-  - Output: the mix splits into two bands, each with its own gain, limiter ceiling and release, and the low band ends in a clipper. The noise distortion and the clipper can run at 2x or 4x oversampling. The limiters look ahead 5 ms, which REAPER compensates.
+  A complete sub bass processing chain in one plugin: drive, a resonant low-pass filter, a harmonic generator, two parallel layers and a two-band limiter. The input is summed to mono. Useful to turn even a simple saw wave into a powerful sub.
+  - Sub: a clipping drive with adjustable softness, from hard clipping to soft clipping, followed by a 12 to 96 dB/oct low-pass filter with resonance.
+  - Harmonics: a harmonic generator that follows the level of the sub, with a bell EQ to cut or boost the range of the harmonics.
+  - Stereo harmonics: harmonics spread across the stereo field, with a width control, a high cut and a Mono below frequency that keeps the low end in mono.
+  - Noise layer: the distorted sub plus white noise ring-modulated by the sub. It has three distortion types (soft clip, hard clip and fold), a low cut up to 96 dB/oct and an optional high cut.
+  - Ring mod layer: the sub ring-modulated by a sine wave from 20 Hz to 5 kHz, with a low cut up to 96 dB/oct.
+  - Output: a crossover splits the mix into two bands, each with its own gain, limiter ceiling and release. The low band ends in a clipper.
+  - The noise distortion and the clipper can run at 2x or 4x oversampling. The limiters have 5 ms of lookahead, which REAPER compensates for.
 slider1:s_drive=13.7<0,36,0.1>Drive (dB)
 slider2:s_soft=50<0,100,1>Drive softness (%)
 slider3:s_lpf=126<40,1000,1:log>Low-pass (Hz)

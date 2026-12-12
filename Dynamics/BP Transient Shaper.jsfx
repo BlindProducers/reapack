@@ -5,9 +5,12 @@ tags: dynamics transient shaper multiband attack sustain
 changelog:
   Initial release
 about:
-  Splits each hit into its transient and its body and sets the level of each, in three bands or one.
-  Attack sets how long a hit counts as transient. Delta plays only what the plugin changes, band by
-  band. Auto gain keeps the average level close to the input's.
+  A multiband or single-band transient shaper. It splits each hit into its transient and its body and gives each its own gain.
+  - In multiband mode the low, mid and high bands each have a transient gain and a body gain, with adjustable crossovers.
+  - Attack sets how long a hit counts as transient.
+  - Delta plays only what the plugin changes, for one band or for all of them.
+  - Auto gain keeps the average level close to the input level.
+  - There is also a dry/wet mix and an output gain.
 
 slider1:single=0<0,1,1{Multiband,Single band}>Mode
 slider2:tlo=0<-24,24,0.1>Low transient (dB)

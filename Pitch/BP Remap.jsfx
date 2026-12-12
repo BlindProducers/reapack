@@ -5,12 +5,13 @@ tags: pitch polyphonic pitch correction mapping scale MIDI harmony
 changelog:
   Renamed controls
 about:
-  Moves every note in polyphonic audio to new pitches, keeping each note's harmonics with it.
+  Polyphonic pitch correction and remapping. It moves every note in polyphonic audio to a new pitch and keeps each note's harmonics with it. Useful to move a sample or a loop into the key of your song.
   - Snaps notes to a key and scale (21 scales and chords) or to the notes held on its MIDI input. MIDI can also gate the audio, letting only the held notes through.
-  - Each pitch class can move to another class, be muted or be kept as it is.
-  - Expression keeps part of each note's own detune and vibrato, Correct attacks corrects notes from their first moment, and Portamento slides a note to a new target.
-  - Tone balance sets the balance between the pitched part and the rest (noise, transients); above 50 % the pitched part turns into pure sine waves. Simplify sets how many notes are told apart at once.
-  - A note range, or Mid band only, limits what changes, so the sub and the top can keep their pitch.
+  - Each pitch class can be mapped to another one, muted or kept as it is.
+  - Expression keeps part of each note's own detune and vibrato, Correct attacks corrects notes from their first moment, and Portamento glides a note to a new target.
+  - Tone balance sets the balance between the pitched part and the rest (noise and transients). Above 50 % the pitched part turns into pure sine waves. Simplify sets how many notes are told apart at once.
+  - A note range, or Mid band only, limits what changes, so the sub and the top end can keep their pitch.
+  - Transpose, and separate input and output tuning references.
   - Latency is 4096 samples at 44.1 and 48 kHz with Resolution at Medium, compensated by REAPER.
 
 slider1:key=0<0,11,1{C,C#,D,D#,E,F,F#,G,G#,A,A#,B}>Key

@@ -5,8 +5,11 @@
 -- @provides BP Beat Arranger README.md
 -- @tags arrange arrangement song structure loop sections regions accessible osara
 -- @about
---   Turns a loop into a full song. You lay out the sections, choose which tracks play in each one, where they come in or stop, and whether they play reversed or transposed. The script copies the loop's items into those sections and creates a region for each. It speaks through OSARA and works entirely from the keyboard.
+--   An arrangement tool that turns a loop into a full song. You lay out the sections (Verse, Chorus, Drop and so on), choose which tracks play in each one, where they come in or stop, and whether they play reversed or transposed. The script then copies the loop's items into those sections and creates a region for each.
 --   - Make a time selection around your loop, or select its items, then run the script.
+--   - Track settings belong to the section type, so a change in one Verse applies to every Verse. A single section can have its own settings.
+--   - F3 previews the selected section before you build. REAPER's Undo removes the whole build in one step.
+--   - Fully keyboard-operated, with speech output through OSARA.
 --   - The keys are listed in BP Beat Arranger README.md, installed beside the script.
 
 local r = reaper

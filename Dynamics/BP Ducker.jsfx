@@ -5,9 +5,13 @@ tags: ducker sidechain ducking volume shaper kick bass midi
 changelog:
   Initial release
 about:
-  Ducks a track on every hit of a sidechain, of the track itself or of MIDI notes. A volume curve shapes each duck, a second curve can duck the low band on its own, and Follow ring-modulates the track with the sidechain.
-  - Sidechain: send the kick to channels 3 and 4 of this track, which needs 4 channels. Set Trigger to Main input to duck on the track's own hits, or to MIDI notes to duck on every note-on.
-  - Learned curve: set Curve mode to Learn and play a few bars of the kick. Nothing is ducked while it learns. Then set Curve mode to Match: both curves follow the kick until it has faded. Volume scale and Sub scale change each curve's length.
+  A volume shaper and sidechain ducker. It ducks the track on every hit of an external sidechain, of the track's own input or of MIDI notes. Useful to duck a bass under a kick without setting up a compressor.
+  - Trigger: for Sidechain, send the kick to channels 3-4 of this track, which needs 4 channels. Main input ducks on the track's own hits, and MIDI notes ducks on every note-on. The detector has a threshold and low cut and high cut filters.
+  - Volume curve: shapes each duck with depth, hold, a breakpoint and two curve controls. Time sets its length in milliseconds or synced to tempo.
+  - Sub curve: a second curve that ducks only the low band, below Sub cutoff.
+  - Learned curve: set Curve mode to Learn and play a few bars of the kick. Nothing is ducked while it learns. Then set Curve mode to Match, and both curves follow the kick until it has faded. Volume scale and Sub scale change the length of each curve.
+  - Follow ring-modulates the track with the sidechain signal.
+  - Mode: Duck is the normal output. The two Inverse modes output only what the ducking removes, with normal or flipped polarity.
 
 slider1:smode=0<0,2,1{Duck,Inverse,Inverse (polarity flipped)}>Mode
 slider2:samount=100<0,100,0.1>Amount (%)

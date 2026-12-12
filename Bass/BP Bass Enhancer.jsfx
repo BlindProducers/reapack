@@ -5,11 +5,12 @@ tags: bass sub enhancer octaver subharmonic saturation crossover linear-phase
 changelog:
   Renamed controls
 about:
-  Splits off the low band and adds two generators to it: Fundamental at the original pitch and Octave down an octave below it. The generators run on the mono low band.
-  - Crossover sets the split from 20 to 200 Hz, Slope its steepness from 12 to 120 dB/oct. The low band and the rest sum back to the input.
-  - Linear phase delays the output by 200 ms plus one FFT block (221 ms at 48 kHz), which REAPER compensates. Minimum phase has no latency.
-  - Each generator has an amount, a brightness that moves its low-pass up to an octave either side of the crossover, and a distortion from clean (-100 %) through soft clipping (0 %) to added harmonics (100 %).
-  - Dry level scales the whole dry signal and Dry lows its low band. Generators sets the level of both generators, and Low cut adds a high-pass to them. Solo lows plays only the dry low band and the generators.
+  A bass enhancer with two generators: a fundamental generator at the original pitch and a subharmonic generator one octave below. Both are fed from the low band of the signal, summed to mono. Useful to add weight to a bass or kick that lacks low end.
+  - Crossover sets the split point from 20 to 200 Hz, and Slope its steepness from 12 to 120 dB/oct. The low band and the rest sum back to the input.
+  - Phase switches the crossover between minimum phase, with no latency, and linear phase, which delays the output by 200 ms plus one FFT block (221 ms at 48 kHz). REAPER compensates for it.
+  - Each generator has an amount, a brightness control that moves its low-pass filter up to an octave either side of the crossover, and a distortion control that goes from clean (-100 %) through soft clipping (0 %) to added harmonics (100 %).
+  - Dry level sets the level of the whole dry signal and Dry lows the level of its low band only. Generators sets the level of both generators, and Low cut puts a high-pass filter on them.
+  - Solo lows plays only the dry low band and the generators.
 slider1:p_gin=0<-24,24,0.1>Input gain (dB)
 slider2:p_gout=0<-24,24,0.1>Output gain (dB)
 slider3:p_dry=0<-60,0,0.1>Dry level (dB)

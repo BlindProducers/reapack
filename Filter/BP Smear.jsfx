@@ -5,9 +5,10 @@ tags: allpass spectral delay phase chirp laser smear
 changelog:
   Renamed controls
 about:
-  Delays each frequency by its own amount, so a click comes out as a chirp: laser-like allpass smears, sweeps, rising or falling echoes and scattered textures.
-  - Classic: a chain of allpass filters with no latency. Allpass stages sets the length of the chirp, Allpass frequency where it centres, and Allpass Q how narrow it rings.
-  - Spectral: adds a delay for each octave band, Scatter, Stereo spread, note tuning with harmonics, and Feedback with Shift per echo. Its latency of one FFT is compensated by REAPER.
+  A dispersion effect: it delays each frequency by a different amount, so a click comes out as a chirp. It covers allpass smears, sweeps, rising or falling echoes and scattered textures.
+  - Classic: a chain of allpass filters with no latency. Allpass stages sets the length of the chirp, Allpass frequency where it is centred, and Allpass Q how narrow it rings.
+  - Spectral: an FFT-based mode that adds a delay for each octave band from 31 Hz to 16 kHz, Scatter, Stereo spread, note tuning with harmonics, and Feedback with Shift per echo. Delay time is set in milliseconds or synced to tempo. Its latency of one FFT block is compensated by REAPER.
+  - There is also a dry/wet mix and an output gain.
 
 slider1:mode=0<0,1,1{Spectral,Classic}>Mode
 slider2:scale=100<0,200,0.1>Delay scale (%)

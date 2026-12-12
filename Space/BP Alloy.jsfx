@@ -5,10 +5,13 @@ tags: reverb room metallic resonator tuned key chord MIDI ducking tearout
 changelog:
   Initial release
 about:
-  A parallel reverb that puts sounds in a room, with a second, metallic reverb that rings in key.
-  - Room: a 16-line room reverb with early reflections, from a small booth to a large hall.
-  - Metal: eight tuned resonators ring at the notes of a key and chord, or of a chord on a free pitch in Hz, from harmonic partials to the clang of a metal bar. In Key and chord, MIDI notes on the plugin's input can take over the tuning, so the ringing follows the bassline. Strike sets how hard hits excite the metal, and Metal into room places the ringing in the room.
-  - The wet signal goes through a 48 dB/oct low cut and an optional high cut, and can duck under the dry signal. Pre-delay is set in milliseconds or note values.
+  A room reverb combined with a second reverb made of tuned resonators, which ring at the notes of a key and chord.
+  - Room: a 16-line reverb with early reflections, from a small booth to a large hall, with size, decay, damping and modulation controls.
+  - Metal: eight tuned resonators ring at the notes of a key and chord, or of a chord on a free pitch in hertz. Inharmonicity takes them from harmonic partials to the partials of a metal bar, and decay, damping, detune and density are adjustable.
+  - In Key and chord tuning, MIDI notes on the plugin's input can take over the tuning, so the resonators follow the bassline.
+  - Strike sets how hard hits excite the resonators, and Metal into room sends them through the room reverb.
+  - The wet signal goes through a 48 dB/oct low cut and an optional high cut, has a width control, and can duck under the dry signal.
+  - Pre-delay is set in milliseconds or note values, and the dry signal can be switched off.
 
 slider1:s_dry=0<0,1,1{On,Off}>Dry
 slider2:s_room=-6<-60,12,0.1>Room level (dB)

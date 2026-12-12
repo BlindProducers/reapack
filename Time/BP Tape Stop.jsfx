@@ -4,10 +4,11 @@ version: 1.0
 changelog:
   Initial release
 about:
-  Slows a track down like a stopping tape or turntable. Automate Playrate and the envelope is the stop curve. A long sinc interpolator keeps the highs clean as the pitch drops.
+  A tape stop and tape start effect. It slows a track down like a stopping tape or turntable, with speed and pitch falling together. Automate Playrate and the envelope is the stop curve. Useful to end a section or to lead into a drop.
   - Tape stop: ramp Playrate from 100 % down to 0 %, then jump back to 100 % where the music returns.
   - Tape start: jump to 0 % and ramp up to 100 %.
   - Resync at 100%: On crossfades back in time with the track when Playrate reaches 100 %. Off keeps the lag.
+  - A long sinc interpolator does the resampling.
 
 slider1:rate_pc=100<0,100,0.01>Playrate (%)
 slider2:resync=1<0,1,1{Off,On}>Resync at 100%

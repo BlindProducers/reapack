@@ -5,10 +5,12 @@ tags: de-esser deesser sibilance vocal dialogue dynamics
 changelog:
   Initial release
 about:
-  A de-esser for vocals and dialogue with three modes.
-  - Wideband and Split band turn the whole signal, or only the sibilance band, down while sibilance is over a threshold. Relative detection measures the band against the voice under it, so one threshold suits loud and quiet takes. Up to 10 ms of lookahead.
-  - Separate splits the voice into a sibilance layer and the rest, which add back up to the input, and sets a level for each, with no threshold. A compressor and a tone control work on the sibilance alone, and a high shelf brightens the rest without bringing the sibilance back.
-  - Separate has 32 ms of latency at 48 kHz, which REAPER compensates.
+  A de-esser for vocals and dialogue with three modes: Wideband, Split band and Separate.
+  - Wideband turns the whole signal down while sibilance is above the threshold. Split band turns down only the sibilance band, which you set with Band low and Band high.
+  - Detection is relative or absolute. Relative measures the sibilance band against the rest of the voice, so one threshold suits loud and quiet takes. Range limits the reduction, and there is up to 10 ms of lookahead.
+  - Separate splits the voice into a sibilance layer and the rest, which sum back to the input, and gives each its own level, with no threshold to set. The sibilance layer has its own compressor and tone control, and a high shelf brightens the rest of the voice without bringing the sibilance back.
+  - Listen plays the detection band or what is removed. In Separate mode, Solo plays the sibilance or the rest alone.
+  - Separate has 32 ms of latency at 48 kHz, which REAPER compensates for.
 
 slider1:s_mode=1<0,2,1{Wideband,Split band,Separate}>Mode
 slider2:s_thr=0<-60,20,0.1>Threshold (dB)

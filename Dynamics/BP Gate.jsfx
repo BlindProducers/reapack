@@ -5,10 +5,11 @@ tags: gate expander ducker noise gate dynamics sidechain
 changelog:
   Initial release
 about:
-  A gate, expander and ducker built to stay transparent. Lookahead opens it before each hit so onsets pass untouched, smooth gain curves keep it free of clicks, and hysteresis and hold stop it chattering.
-  - Gate, Expander or Duck mode, with Range, Hysteresis, Hold, and an Auto release that follows how fast each note decays.
-  - External sidechain on channels 3-4, sidechain low and high cut, and Listen.
+  A noise gate, expander and ducker. Lookahead opens it before each hit so the onset passes untouched, hysteresis and hold stop it from chattering, and smoothed gain changes avoid clicks.
+  - Three modes: Gate, Expander and Duck.
+  - Threshold, range, hysteresis, ratio, attack, hold and release. Auto release follows how fast each note decays.
   - Up to 10 ms of lookahead, 3 ms by default.
+  - Sidechain: internal, or external on channels 3-4, with low cut and high cut filters. Listen plays the sidechain signal.
 
 slider1:s_mode=0<0,2,1{Gate,Expander,Duck}>Mode
 slider2:s_thr=-40<-80,0,0.1>Threshold (dB)

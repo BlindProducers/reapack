@@ -5,12 +5,14 @@ tags: eq equalizer dynamic parametric sidechain mid-side
 changelog:
   Initial release
 about:
-  A six-band equalizer whose bands can also follow the level: past its threshold, a dynamic band cuts or boosts by up to its range, and returns as the level falls.
-  - Bell, low and high shelf, low and high cut from 6 to 96 dB/oct or brickwall, notch and tilt. Each band works on both channels, left, right, mid or side.
-  - A dynamic band follows its own frequency range in the track, or in channels 3-4 for sidechain moves such as dipping a bass when the kick hits.
-  - Show band picks which band's controls are shown. Listen plays what the shown band picks out.
+  A six-band dynamic equalizer. Each band works as a normal EQ band or as a dynamic one: past its threshold, a dynamic band cuts or boosts by up to its range, and returns as the level falls.
+  - Filter types: bell, low shelf, high shelf, low cut, high cut, notch and tilt. Each band has gain, Q and slope, and the cuts go from 6 to 96 dB/oct or brickwall.
+  - Dynamic controls for each band: threshold, ratio, range, attack and release.
+  - Each band works on stereo, left, right, mid or side.
+  - Sidechain: a dynamic band follows its own frequency range in the track, or in channels 3-4 for sidechain moves such as dipping a bass when the kick hits.
+  - Show band picks which band's controls are shown. Listen plays what the shown band is picking up.
   - Up to 10 ms of lookahead lets dynamic bands catch fast peaks.
-  - The curves keep their analog shape up to the top octave.
+  - The EQ curves keep their analog shape up to the top octave.
 
 slider1:s_show=0<0,5,1{1,2,3,4,5,6}>Show band
 slider2:s_on1=0<0,1,1{Off,On}>Band 1

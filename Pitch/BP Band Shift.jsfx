@@ -5,11 +5,11 @@ tags: frequency shifter multiband crossover MIDI
 changelog:
   Initial release
 about:
-  A frequency shifter that moves every frequency in a band up or down by the same number of hertz.
+  A multiband frequency shifter. It moves every frequency in a band up or down by the same number of hertz, rather than by a musical interval.
   - Shifts the mid band, the mid and high bands, or the whole signal. Linkwitz-Riley crossovers at 12, 24 or 48 dB/oct split the bands, and the unshifted bands pass through unchanged.
-  - MIDI notes can set the shift to the note's frequency times a ratio. With the notes the sound plays, ratios such as 1, 2, 0.5 or -1 keep its harmonics in tune.
-  - Low and high cuts from 12 to 96 dB/oct before and after the shifter, a dry/wet mix, and an opposite shift on the right channel for stereo width.
-  - The shifter runs at twice the sample rate, so large upward shifts don't fold back from the top of the spectrum. The mirror-image sideband stays 130 dB down at 44.1 and 48 kHz.
+  - MIDI notes can set the shift to the note's frequency times a ratio, with glide and pitch bend. With the notes the sound plays, ratios such as 1, 2, 0.5 or -1 keep its harmonics in tune.
+  - Low cut and high cut filters from 12 to 96 dB/oct before and after the shifter, a dry/wet mix, and an opposite shift on the right channel for stereo width.
+  - The shifter runs at 2x oversampling, so large upward shifts don't fold back from the top of the spectrum. The mirror-image sideband stays 130 dB down at 44.1 and 48 kHz.
 
 slider1:s_shift=0<-10000,10000,0.01>Shift (Hz)
 slider2:s_mix=100<0,100,0.1>Mix (%)

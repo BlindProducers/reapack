@@ -5,9 +5,9 @@ tags: washout wash one-knob delay reverb telephone flanger tremolo transition
 changelog:
   Initial release
 about:
-  Washes a sound out with one knob, Wash, and keeps it about as loud as the dry sound. At 0 % the sound passes unchanged. Raising Wash:
+  A one-knob washout effect. A single control, Wash, washes the sound out and keeps it about as loud as the dry signal. At 0 % the signal passes unchanged. Useful for transitions: automate Wash at the end of a section. Raising Wash:
   - fades in a dotted-eighth delay, synced to the tempo, and a reverb whose decay grows from 1.7 to 9 s
-  - narrows the sound to a telephone band, 420 Hz to 2.5 kHz at 100 %
+  - narrows the signal with a band-pass filter, down to 420 Hz to 2.5 kHz at 100 %
   - deepens a falling-saw tremolo and slows it from 16 to 2.5 Hz
   - from 72 %, sweeps a flanger upward
 

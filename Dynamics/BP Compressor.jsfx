@@ -5,10 +5,11 @@ tags: compressor dynamics sidechain mid-side parallel bus
 changelog:
   Initial release
 about:
-  A compressor with four characters, external sidechain, mid/side and parallel mix.
-  - Clean is a precise peak compressor. Punchy releases fast from deep reduction and adds harmonics while it compresses. Smooth follows the average level and releases more slowly after long reduction. Glue adds a slow release that holds the reduction of sustained passages, for buses.
-  - Compresses left and right with adjustable stereo link, or mid only, side only, or mid and side separately.
-  - External sidechain on channels 3-4, a sidechain low cut, Listen, up to 10 ms of lookahead, and Mix for parallel compression.
+  A compressor with four characters, an external sidechain, mid/side processing and a dry/wet mix for parallel compression.
+  - Character: Clean is a precise peak compressor. Punchy releases fast from deep gain reduction and adds harmonics while it compresses. Smooth follows the average level and releases more slowly after long gain reduction. Glue adds a slow release stage that holds the gain reduction through sustained passages, which suits buses.
+  - Threshold, ratio, knee, attack, release and makeup gain, with auto makeup and up to 10 ms of lookahead.
+  - Channels: stereo with adjustable stereo link, mid only, side only, or mid and side separately.
+  - Sidechain: internal, or external on channels 3-4, with a low cut filter. Listen plays the sidechain signal.
 
 slider1:s_char=0<0,3,1{Clean,Punchy,Smooth,Glue}>Character
 slider2:s_thr=-18<-60,0,0.1>Threshold (dB)

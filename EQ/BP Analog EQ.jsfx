@@ -5,10 +5,11 @@ tags: eq equalizer analog console tube saturation transformer
 changelog:
   Initial release
 about:
-  An equalizer with the sound of analog hardware: broad bands on stepped frequencies, and an output stage with an amplifier and a transformer that add harmonics, more as Drive goes up.
-  - Console style: high-pass, low shelf, mid and high shelf. Mostly 3rd harmonics, with extra weight on loud bass.
-  - Tube style: low boost and cut on one frequency, high boost with width, high cut and three mid bands. Mostly 2nd harmonics.
-  - The saturation runs at twice the sample rate to keep aliasing down, and the curves keep their analog shape up to the top octave.
+  An analog-style equalizer with two models, Console and Tube. Both have broad bands on stepped frequencies and a saturating output stage that adds harmonics, more as Drive goes up.
+  - Console: a high-pass filter, a low shelf, a mid band and a high shelf. Mostly 3rd harmonics, with extra weight on loud bass.
+  - Tube: a low boost and a low cut on the same frequency, a high boost with adjustable width, a high cut and three mid bands. Mostly 2nd harmonics.
+  - The output stage models an amplifier and a transformer, and runs at 2x oversampling to keep aliasing down.
+  - The EQ curves keep their analog shape up to the top octave.
 
 slider1:s_style=0<0,1,1{Console,Tube}>Style
 slider2:s_chp=0<0,4,1{Off,50 Hz,80 Hz,160 Hz,300 Hz}>High-pass

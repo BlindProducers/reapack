@@ -8,9 +8,10 @@ about:
   Real-time pitch correction for vocals and monophonic instruments.
   - Corrects to the nearest note of a key and scale, or to the notes held on its MIDI input. Each note can follow the scale, be turned on or off, or be left free.
   - Correction time sets how fast a note reaches its target, Sustain drift slows the correction of sustained notes, and Pass-through leaves notes sung far from a target uncorrected.
-  - Sung vibrato scales the singer's own vibrato; Vibrato depth, rate and delay add one.
-  - Formants are kept when shifting (Preserve formants) and can be shifted on their own.
-  - Latency depends on Pitch range (6 to 25 ms at 48 kHz) and is compensated by REAPER.
+  - Sung vibrato scales the singer's own vibrato. Vibrato depth, rate and delay add a new one.
+  - Preserve formants keeps the formants in place when the pitch is shifted, and Formant shift moves them on their own.
+  - Transpose and Reference pitch are adjustable.
+  - Latency depends on Pitch range, from 6 to 25 ms at 48 kHz, and is compensated by REAPER.
 
 slider1:key=0<0,11,1{C,C#,D,D#,E,F,F#,G,G#,A,A#,B}>Key
 slider2:scale=0<0,14,1{Chromatic,Major,Minor,Harmonic minor,Melodic minor,Major pentatonic,Minor pentatonic,Blues,Dorian,Phrygian,Lydian,Mixolydian,Locrian,Whole tone,Diminished}>Scale

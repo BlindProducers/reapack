@@ -5,11 +5,13 @@ tags: reverb reverse swell delay echo tremolo filter
 changelog:
   Initial release
 about:
-  Plays a reverse reverb swell before every item on its track. The swell rises into the item's first sound and fades out just after it, in sync with the project.
-  - Select the track that holds the items and run Track: Prevent track media buffering. Without it, swells in the first seconds after you press Play stay silent.
-  - At 100 % Dry/wet, the default, only the swells play: put it on a copy of the items' track or on a send.
+  A reverse reverb that plays a swell before every item on its track. The swell rises into the item's first sound and fades out just after it, in sync with the project. Useful to lead into a vocal phrase or a drop.
+  - Setup: select the track that holds the items and run the action Track: Prevent track media buffering. Without it, swells in the first seconds after you press Play stay silent.
+  - At 100 % Dry/wet, the default, only the swells play, so put the plugin on a copy of the items' track or on a send.
   - Each item needs at least 5 ms of silence before it.
-  - Pre-echoes, a tempo-synced tremolo and a filter sweep can build into each item.
+  - Length sets the swell from 1/16 to 2 bars, or in milliseconds. Fade in, Fade out and Overlap shape it.
+  - The reverb has decay, damping, low cut, width and level controls.
+  - Pre-echoes from a tempo-synced delay, a tempo-synced tremolo and a filter sweep can build into each item.
   - The latency is as long as the swell, up to 5.3 s at 48 kHz, so don't monitor live input through it.
 
 slider1:sync=0<0,1,1{Tempo,Milliseconds}>Sync

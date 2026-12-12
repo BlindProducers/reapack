@@ -5,10 +5,11 @@ tags: distortion clipper multiband loudness
 changelog:
   Initial release
 about:
-  Splits a track into low, mid and high bands, or keeps it as one, and clips each band to the ceiling,
-  from hard to soft. Delta plays only what the clipping removes, band by band. An output clipper
-  catches the peaks the bands make when they add up. The clipping runs at 2, 4 or 8 times the sample
-  rate.
+  A multiband or single-band clipper. In multiband mode it splits the track into low, mid and high bands with adjustable crossovers and clips each band on its own. Useful to control peaks per band ahead of a limiter.
+  - Each band has a gain and a Softness control that goes from hard clipping to soft clipping. All bands clip at the same Ceiling.
+  - Output clipper catches the peaks that build up when the bands are summed.
+  - Delta plays only what the clipping removes: one band, the output clipper or everything.
+  - Oversampling runs the clipping at 2x, 4x or 8x the sample rate.
 
 slider1:single=0<0,1,1{Multiband,Single band}>Mode
 slider2:glo=0<-24,24,0.1>Low gain (dB)

@@ -76,7 +76,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 
 ### Vocal
 
-- **BP Vocal Strip**: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance suppressor and limiter. Each module has an on/off switch. Useful to get a vocal mix done in a few seconds.
+- **BP Vocal Strip**: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Each module has an on/off switch. Useful to get a vocal mix done in a few seconds.
 
 ## Scripts
 

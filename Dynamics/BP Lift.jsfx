@@ -5,8 +5,10 @@ tags: dynamics compressor upward multiband loudness
 changelog:
   Initial release
 about:
-  Upward compressor, in three bands or one. The quiet parts are raised, so details, tails and room
-  sound come up while the peaks stay where they are.
+  A multiband or single-band upward compressor. It raises the quiet parts of the signal and leaves the peaks where they are. Useful to bring up low-level detail, reverb tails and room sound.
+  - Mode switches between three bands and a single band.
+  - Amount sets how much the quiet parts are raised.
+  - Time sets how fast the gain reacts, from 10 ms to 1 s.
 
 slider1:single=0<0,1,1{Multiband,Single band}>Mode
 slider2:amount=50<0,100,0.1>Amount (%)
