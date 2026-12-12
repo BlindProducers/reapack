@@ -23,63 +23,63 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 
 ### Bass
 
-- **BP Bass Enhancer**: splits the signal at a crossover between 20 and 200 Hz and adds two generators to the low band, one at the original pitch and one an octave below. Useful to add weight to a bass or kick that lacks low end.
-- **BP Sub Chain**: a sub bass chain in one plugin, with a clipping drive, a 12 to 96 dB/oct low-pass, a harmonics generator, parallel noise and ring modulation layers, and a two-band limiter with a clipper. Useful to turn even a simple saw wave into a powerful sub.
+- **BP Bass Enhancer**: a bass enhancer with a fundamental generator and an octave-down subharmonic generator, each with its own amount, brightness and distortion. The generators are fed from the low band below an adjustable crossover (20 to 200 Hz, 12 to 120 dB/oct, minimum or linear phase). Useful to add weight to a bass or kick that lacks low end.
+- **BP Sub Chain**: a complete sub bass processing chain: drive, a resonant low-pass filter (12 to 96 dB/oct), a harmonic generator, stereo harmonics, noise and ring modulation layers, and a two-band limiter with a clipper on the low band. Up to 4x oversampling. Useful to turn even a simple saw wave into a powerful sub.
 
 ### Dynamics
 
-- **BP Band Clipper**: a clipper for one band or three, from hard to soft, with 2x to 8x oversampling and an output clipper for the sum of the bands. Useful to control peaks band by band before a limiter.
-- **BP Carve**: a spectral resonance suppressor. With another track sent to channels 3-4, it also attenuates the frequencies that track occupies. Useful to make room for a vocal in a busy mix.
-- **BP Compressor**: four compression modes (Clean, Punchy, Smooth and Glue), adjustable stereo link, mid/side processing, an external sidechain on channels 3-4, up to 10 ms of lookahead and a dry/wet mix.
-- **BP De-Esser**: reduces the whole signal or only the sibilance band above a threshold. A third mode separates the sibilance from the rest of the voice and sets a level for each.
-- **BP Ducker**: applies a volume curve on each trigger from a sidechain, from the track's own input or from MIDI notes, with a separate curve for the low band. It can learn both curves from the sidechain. Useful to duck a bass under a kick without setting up a compressor.
-- **BP Gate**: a gate, expander and ducker with range, hysteresis, hold, automatic release, an external sidechain and up to 10 ms of lookahead.
-- **BP Lift**: an upward compressor for one band or three. Useful to bring up quiet details, tails and room sound without raising the peaks.
-- **BP Transient Shaper**: sets separate levels for the transient and the body of each hit, in one band or three.
+- **BP Band Clipper**: a multiband or single-band clipper. In multiband mode the low, mid and high bands each have their own gain and a Softness control that goes from hard clipping to soft clipping, with adjustable crossovers. Includes an output clipper, delta monitoring and 2x, 4x or 8x oversampling. Useful to control peaks per band ahead of a limiter.
+- **BP Carve**: a dynamic resonance suppressor with a sidechain input. It attenuates resonant peaks across the spectrum, and with another track on channels 3-4 it also ducks the frequencies that track occupies. Stereo, left/right or mid/side processing, with delta monitoring. Useful to make room for a vocal in a busy mix.
+- **BP Compressor**: a compressor with four characters (Clean, Punchy, Smooth and Glue), threshold, ratio, knee, attack, release, auto makeup gain, up to 10 ms of lookahead and a dry/wet mix for parallel compression. Stereo, mid, side or mid/side operation with adjustable stereo link, and an external sidechain with a low cut filter.
+- **BP De-Esser**: a de-esser with wideband and split-band modes, relative or absolute detection and up to 10 ms of lookahead. A third mode, Separate, splits the sibilance from the rest of the voice and gives each its own level, with no threshold to set.
+- **BP Ducker**: a volume shaper and sidechain ducker, triggered by an external sidechain, by the track's own input or by MIDI notes. The ducking curve is drawn with points or learned from the sidechain signal, the low band has a curve of its own, and the curve length can sync to tempo. Useful to duck a bass under a kick without setting up a compressor.
+- **BP Gate**: a noise gate, expander and ducker with threshold, range, hysteresis, ratio, attack, hold, release and auto release. Up to 10 ms of lookahead, and an external sidechain with low cut and high cut filters.
+- **BP Lift**: a multiband or single-band upward compressor with two controls, Amount and Time. Useful to bring up low-level detail, reverb tails and room sound without raising the peaks.
+- **BP Transient Shaper**: a multiband or single-band transient shaper with transient and body gain per band, adjustable attack time and crossovers, auto gain, delta monitoring and a dry/wet mix.
 
 ### EQ
 
-- **BP Air**: a level-dependent boost of a presence band around 5 kHz and a shelf from 12 kHz. Quiet signal gets the full boost, and loud peaks and sibilance get less. Useful to brighten a vocal without bringing up the S sounds.
-- **BP Analog EQ**: two styles, Console and Tube, each with its own bands on stepped frequencies, and a saturating output stage controlled by Drive.
-- **BP Dynamic EQ**: six bands (bell, shelf, cut, notch or tilt) on the stereo signal or on left, right, mid or side. Each band can be static or dynamic, and a dynamic band responds to the track or to an external sidechain on channels 3-4.
+- **BP Air**: a dynamic high-frequency enhancer with a presence band around 5 kHz and an air shelf from 12 kHz. The boost adapts to the signal level, and a sibilance protection control limits it on S sounds. Stereo, mid or side operation, with no latency. Useful to brighten a vocal without bringing up the sibilance.
+- **BP Analog EQ**: an analog-style equalizer with two models and stepped frequencies. Console has a high-pass filter, a low shelf, a mid band and a high shelf. Tube has a low boost and cut, a high boost, a high cut and three mid bands. An oversampled saturation stage is controlled by Drive.
+- **BP Dynamic EQ**: a six-band dynamic equalizer. Each band can be a bell, a low or high shelf, a low or high cut (6 to 96 dB/oct or brickwall), a notch or a tilt, on stereo, left, right, mid or side, with threshold, ratio, range, attack, release and an internal or external sidechain. Up to 10 ms of lookahead.
 
 ### Experimental
 
-- **BP Reverse Reverb**: generates a reverse reverb before each item on its track, ending at the item's start. Its latency equals the length of the reverb, up to 5.3 s at 48 kHz. Useful to lead into a vocal phrase or a drop.
+- **BP Reverse Reverb**: a reverse reverb that plays a swell before each item on its track, ending at the item's start. The swell length is synced to tempo or set in milliseconds, with optional pre-echoes, tempo-synced tremolo and filter sweep. Latency equals the swell length, up to 5.3 s at 48 kHz. Useful to lead into a vocal phrase or a drop.
 
 ### Filter
 
-- **BP Smear**: a frequency-dependent delay. Classic mode is a chain of allpass filters with no latency. Spectral mode is FFT-based and sets a delay for each octave band, with scatter, stereo spread and feedback.
+- **BP Smear**: a dispersion effect, which delays each frequency by a different amount. Classic mode is a zero-latency allpass filter chain with adjustable stages, frequency and Q. Spectral mode is FFT-based, with a delay per octave band, scatter, stereo spread and feedback with frequency shift.
 
 ### OneKnobPlugins/Washout
 
-- **BP Dotted Telephone Flutter**: a single control, Wash, fades in a tempo-synced dotted-eighth delay and a reverb, narrows the signal to a band from 420 Hz to 2.5 kHz, deepens a tremolo and, from 72 %, sweeps a flanger. The output stays close to the level of the dry signal. Useful for transitions: automate Wash at the end of a section.
+- **BP Dotted Telephone Flutter**: a one-knob washout effect. The Wash control brings in a tempo-synced dotted-eighth delay, a reverb, a band-pass filter that narrows to 420 Hz to 2.5 kHz, a tremolo and, above 72 %, a flanger, with level compensation. Useful for transitions: automate Wash at the end of a section.
 
 ### Pitch
 
-- **BP Band Shift**: a frequency shifter, which shifts by a number of hertz rather than by an interval, for the mid band, the mid and high bands or the whole signal. MIDI notes can set the amount of shift.
-- **BP Live Tune**: real-time pitch correction for monophonic sources, to a key and scale or to held MIDI notes, with formant preservation and vibrato controls.
-- **BP Remap**: pitch mapping for polyphonic audio. It moves each note to a key and scale, to held MIDI notes or to a chosen pitch class, and can mute pitch classes. Useful to move a sample or a loop into the key of your song.
+- **BP Band Shift**: a multiband frequency shifter. It shifts the mid band, the mid and high bands or the full signal by a fixed number of hertz, with Linkwitz-Riley crossovers, input and output filters, a dry/wet mix and an opposite shift on the right channel for stereo width. MIDI notes can control the shift.
+- **BP Live Tune**: real-time pitch correction for vocals and monophonic instruments. It corrects to a key and scale or to MIDI notes, with correction time, per-note settings, formant preservation, formant shift and vibrato controls.
+- **BP Remap**: polyphonic pitch correction and remapping. It snaps the notes in polyphonic audio to a key and scale or to MIDI notes, or maps each pitch class to another. MIDI notes can also gate the audio. Useful to move a sample or a loop into the key of your song.
 
 ### Space
 
-- **BP Alloy**: a 16-line room reverb with early reflections, combined with eight resonators tuned to a key and chord, to a frequency in hertz or to incoming MIDI notes.
-- **BP Glacier**: an algorithmic reverb with modulation, freeze and a granular section that plays grains from the reverb tail or from the input.
+- **BP Alloy**: a 16-line room reverb with early reflections, combined with a bank of eight tuned resonators. The resonators are tuned to a key and chord, to a free pitch in hertz or to incoming MIDI notes. Low cut and high cut filters and ducking on the wet signal, and pre-delay in milliseconds or note values.
+- **BP Glacier**: an algorithmic reverb with size, decay, diffusion, modulation, damping and freeze. A granular section plays grains from the reverb tail or the input, with grain pitch, reverse, stereo spread and feedback into the reverb.
 
 ### Stereo
 
-- **BP Haas Widener**: adds delayed copies of the signal to the side channel only, with a separate delay of 0.1 to 40 ms for left and right, so the mono sum is identical to the input. Useful to widen a mono synth or a backing vocal.
+- **BP Haas Widener**: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.
 
 ### Time
 
-- **BP Tape Stop**: changes playback speed and pitch together through one parameter, Playrate, from 100 % down to 0 %. Automating Playrate draws the stop or start curve. Useful to end a section or to lead into a drop.
+- **BP Tape Stop**: a tape stop and tape start effect driven by one automatable parameter, Playrate (100 % to 0 %), with sinc interpolation and an optional resync to the track at 100 %. Useful to end a section or to lead into a drop.
 
 ### Vocal
 
-- **BP Vocal Strip**: a channel strip whose modules run in a fixed order: high-pass, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Useful to get a vocal mix done in a few seconds.
+- **BP Vocal Strip**: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance suppressor and limiter. Each module has an on/off switch. Useful to get a vocal mix done in a few seconds.
 
 ## Scripts
 
 Scripts are added to REAPER's Actions list.
 
-- **BP Beat Arranger**: builds a song arrangement from a loop. You define the sections and which tracks play in each, and it copies the loop's items into place and creates a region for each section. It is operated from the keyboard and reports through OSARA.
+- **BP Beat Arranger**: an arrangement tool that turns a loop into a full song structure. You define the sections and which tracks play in each, and the script copies the loop's items into place and creates a region for each section. Fully keyboard-operated, with speech output through OSARA.
