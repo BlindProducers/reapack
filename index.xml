@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="c17e5ecf69fa631545c522bc886d50b027173925">
+<index version="1" name="Blind Producers" commit="fa94ab33487d182dd194d9eadb991b1528d69937">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -481,6 +481,28 @@
     </reapack>
   </category>
   <category name="Time">
+    <reapack name="BP Halftime.jsfx" type="effect" desc="BP Halftime">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A tempo-synced half-speed effect. It plays a track at half speed or slower, with speed and pitch falling together as on tape, and restarts on the beat grid so it stays in time with the song.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Loop: how often playback restarts, from a 1/32 note to 16 bars, with triplet and dotted lengths. Each loop plays its start slowed down to fill the loop: the first half in 2x. To slow a whole phrase, set Loop to twice its length.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Mode: 1.5x (a fifth down; straight rhythms turn into triplets), 2x (half speed, an octave down), 3x, 4x or 8x. 1x changes the sound only in Reverse.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Direction: Reverse plays the audio before each loop start backwards.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Smooth: Sustain crossfades into each loop over Smooth time; long times swell. Percussive fades to the dry track before each loop, so the next downbeat keeps its attack; long times flutter between dry and slowed.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Band split low and high: only the band between them is slowed, and the rest stays dry. Band solo plays only the slowed band.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Power switches the effect over Fade in and Fade out, from Instant to 16 bars. Switching during a fade turns it around without a jump. A dry/wet mix blends the result.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab A sinc interpolator does the resampling. Works only while REAPER plays. A loop that needs more than 120 seconds of audio is halved: Reverse needs up to twice the loop length. Adds 32 samples of latency, which REAPER compensates.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-12T20:17:03Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/fa94ab33487d182dd194d9eadb991b1528d69937/Time/BP%20Halftime.jsfx</source>
+      </version>
+    </reapack>
     <reapack name="BP Tape Stop.jsfx" type="effect" desc="BP Tape Stop">
       <metadata>
         <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
@@ -578,6 +600,7 @@ ReaPack
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Stereo\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Haas Widener}: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Time\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Halftime}: a tempo-synced half-speed effect. It plays a track at half speed or slower (1.5x to 8x, with the pitch falling with the speed) and restarts on the beat grid every 1/32 note to 16 bars, with triplet and dotted lengths, so it stays in time with the song. Reverse playback, crossfade smoothing with Sustain and Percussive modes, a band split that slows only one frequency range, Power with fade in and fade out from instant to 16 bars, and a dry/wet mix. Useful for half-time drops and octave-down layers.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Tape Stop}: a tape stop and tape start effect driven by one automatable parameter, Playrate (100 % to 0 %), with sinc interpolation and an optional resync to the track at 100 %. Useful to end a section or to lead into a drop.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Vocal\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Vocal Strip}: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Each module has an on/off switch. Useful to get a vocal mix done in a few seconds.\sa180\par}
