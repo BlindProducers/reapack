@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="0afe382ad6345ec8a6f6bf5e9d0e1d542e4912e3">
+<index version="1" name="Blind Producers" commit="c17e5ecf69fa631545c522bc886d50b027173925">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -7,11 +7,12 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Splits off the low band and adds two generators to it: Fundamental at the original pitch and Octave down an octave below it. The generators run on the mono low band.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Crossover sets the split from 20 to 200 Hz, Slope its steepness from 12 to 120 dB/oct. The low band and the rest sum back to the input.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Linear phase delays the output by 200 ms plus one FFT block (221 ms at 48 kHz), which REAPER compensates. Minimum phase has no latency.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each generator has an amount, a brightness that moves its low-pass up to an octave either side of the crossover, and a distortion from clean (-100 %) through soft clipping (0 %) to added harmonics (100 %).\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Dry level scales the whole dry signal and Dry lows its low band. Generators sets the level of both generators, and Low cut adds a high-pass to them. Solo lows plays only the dry low band and the generators.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A bass enhancer with two generators: a fundamental generator at the original pitch and a subharmonic generator one octave below. Both are fed from the low band of the signal, summed to mono. Useful to add weight to a bass or kick that lacks low end.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Crossover sets the split point from 20 to 200 Hz, and Slope its steepness from 12 to 120 dB/oct. The low band and the rest sum back to the input.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Phase switches the crossover between minimum phase, with no latency, and linear phase, which delays the output by 200 ms plus one FFT block (221 ms at 48 kHz). REAPER compensates for it.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each generator has an amount, a brightness control that moves its low-pass filter up to an octave either side of the crossover, and a distortion control that goes from clean (-100 %) through soft clipping (0 %) to added harmonics (100 %).\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Dry level sets the level of the whole dry signal and Dry lows the level of its low band only. Generators sets the level of both generators, and Low cut puts a high-pass filter on them.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Solo lows plays only the dry low band and the generators.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -26,13 +27,14 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A sub bass chain in one plugin: drive, a steep low-pass, harmonics, two parallel layers and a two-band limiter. The input is summed to mono.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sub: clipping drive from hard to soft, then a 12 to 96 dB/oct low-pass with adjustable resonance.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Harmonics: adds harmonics that follow the sub's level, and a bell to cut or boost the harmonics' range.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Stereo harmonics: harmonics spread across the stereo field, kept mono below a set frequency, with a high cut.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Noise layer: the distorted sub plus white noise ring-modulated by the sub, through a steep low cut and an optional high cut.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Ring mod layer: the sub ring-modulated by a sine from 20 Hz to 5 kHz, through a steep low cut.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Output: the mix splits into two bands, each with its own gain, limiter ceiling and release, and the low band ends in a clipper. The noise distortion and the clipper can run at 2x or 4x oversampling. The limiters look ahead 5 ms, which REAPER compensates.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A complete sub bass processing chain in one plugin: drive, a resonant low-pass filter, a harmonic generator, two parallel layers and a two-band limiter. The input is summed to mono. Useful to turn even a simple saw wave into a powerful sub.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sub: a clipping drive with adjustable softness, from hard clipping to soft clipping, followed by a 12 to 96 dB/oct low-pass filter with resonance.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Harmonics: a harmonic generator that follows the level of the sub, with a bell EQ to cut or boost the range of the harmonics.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Stereo harmonics: harmonics spread across the stereo field, with a width control, a high cut and a Mono below frequency that keeps the low end in mono.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Noise layer: the distorted sub plus white noise ring-modulated by the sub. It has three distortion types (soft clip, hard clip and fold), a low cut up to 96 dB/oct and an optional high cut.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Ring mod layer: the sub ring-modulated by a sine wave from 20 Hz to 5 kHz, with a low cut up to 96 dB/oct.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Output: a crossover splits the mix into two bands, each with its own gain, limiter ceiling and release. The low band ends in a clipper.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The noise distortion and the clipper can run at 2x or 4x oversampling. The limiters have 5 ms of lookahead, which REAPER compensates for.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -49,7 +51,11 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Splits a track into low, mid and high bands, or keeps it as one, and clips each band to the ceiling, from hard to soft. Delta plays only what the clipping removes, band by band. An output clipper catches the peaks the bands make when they add up. The clipping runs at 2, 4 or 8 times the sample rate.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A multiband or single-band clipper. In multiband mode it splits the track into low, mid and high bands with adjustable crossovers and clips each band on its own. Useful to control peaks per band ahead of a limiter.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each band has a gain and a Softness control that goes from hard clipping to soft clipping. All bands clip at the same Ceiling.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Output clipper catches the peaks that build up when the bands are summed.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Delta plays only what the clipping removes: one band, the output clipper or everything.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Oversampling runs the clipping at 2x, 4x or 8x the sample rate.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -64,9 +70,12 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Cuts resonances as they happen, and makes room for another track by dipping the frequencies that track is using.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Resonances: raise Depth for stronger cuts, lower Threshold to catch smaller peaks, and set Sharpness for broad smoothing (low) or narrow peaks (high). Listen set to Removed plays only what the plugin takes out.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Making room: send the other track to channels 3 and 4 of this track, which needs 4 channels. For ducking only, set Depth to 0.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A dynamic resonance suppressor with a sidechain input. It attenuates resonant peaks as they appear, and it can make room for another track by ducking the frequencies that track is using. Useful to make room for a vocal in a busy mix.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Resonance suppression: Depth sets the strength of the cuts and Threshold how small a peak gets caught. Sharpness goes from broad smoothing (low) to narrow cuts on single peaks (high). Attack, Release and the frequency range to work on are adjustable.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sidechain ducking: send the other track to channels 3-4 of this track, which needs 4 channels. Sidechain depth and Sidechain threshold set how much it ducks. For ducking only, set Depth to 0.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Stereo processes the channels linked, as left and right, or as mid and side.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Listen set to Removed plays only what the plugin takes out.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab There is also a Resolution setting, a dry/wet mix and an output gain.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -81,10 +90,11 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A compressor with four characters, external sidechain, mid/side and parallel mix.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Clean is a precise peak compressor. Punchy releases fast from deep reduction and adds harmonics while it compresses. Smooth follows the average level and releases more slowly after long reduction. Glue adds a slow release that holds the reduction of sustained passages, for buses.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Compresses left and right with adjustable stereo link, or mid only, side only, or mid and side separately.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab External sidechain on channels 3-4, a sidechain low cut, Listen, up to 10 ms of lookahead, and Mix for parallel compression.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A compressor with four characters, an external sidechain, mid/side processing and a dry/wet mix for parallel compression.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Character: Clean is a precise peak compressor. Punchy releases fast from deep gain reduction and adds harmonics while it compresses. Smooth follows the average level and releases more slowly after long gain reduction. Glue adds a slow release stage that holds the gain reduction through sustained passages, which suits buses.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Threshold, ratio, knee, attack, release and makeup gain, with auto makeup and up to 10 ms of lookahead.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Channels: stereo with adjustable stereo link, mid only, side only, or mid and side separately.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sidechain: internal, or external on channels 3-4, with a low cut filter. Listen plays the sidechain signal.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -99,10 +109,12 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A de-esser for vocals and dialogue with three modes.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Wideband and Split band turn the whole signal, or only the sibilance band, down while sibilance is over a threshold. Relative detection measures the band against the voice under it, so one threshold suits loud and quiet takes. Up to 10 ms of lookahead.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Separate splits the voice into a sibilance layer and the rest, which add back up to the input, and sets a level for each, with no threshold. A compressor and a tone control work on the sibilance alone, and a high shelf brightens the rest without bringing the sibilance back.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Separate has 32 ms of latency at 48 kHz, which REAPER compensates.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A de-esser for vocals and dialogue with three modes: Wideband, Split band and Separate.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Wideband turns the whole signal down while sibilance is above the threshold. Split band turns down only the sibilance band, which you set with Band low and Band high.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Detection is relative or absolute. Relative measures the sibilance band against the rest of the voice, so one threshold suits loud and quiet takes. Range limits the reduction, and there is up to 10 ms of lookahead.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Separate splits the voice into a sibilance layer and the rest, which sum back to the input, and gives each its own level, with no threshold to set. The sibilance layer has its own compressor and tone control, and a high shelf brightens the rest of the voice without bringing the sibilance back.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Listen plays the detection band or what is removed. In Separate mode, Solo plays the sibilance or the rest alone.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Separate has 32 ms of latency at 48 kHz, which REAPER compensates for.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -117,9 +129,13 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Ducks a track on every hit of a sidechain, of the track itself or of MIDI notes. A volume curve shapes each duck, a second curve can duck the low band on its own, and Follow ring-modulates the track with the sidechain.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sidechain: send the kick to channels 3 and 4 of this track, which needs 4 channels. Set Trigger to Main input to duck on the track's own hits, or to MIDI notes to duck on every note-on.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Learned curve: set Curve mode to Learn and play a few bars of the kick. Nothing is ducked while it learns. Then set Curve mode to Match: both curves follow the kick until it has faded. Volume scale and Sub scale change each curve's length.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A volume shaper and sidechain ducker. It ducks the track on every hit of an external sidechain, of the track's own input or of MIDI notes. Useful to duck a bass under a kick without setting up a compressor.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Trigger: for Sidechain, send the kick to channels 3-4 of this track, which needs 4 channels. Main input ducks on the track's own hits, and MIDI notes ducks on every note-on. The detector has a threshold and low cut and high cut filters.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Volume curve: shapes each duck with depth, hold, a breakpoint and two curve controls. Time sets its length in milliseconds or synced to tempo.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sub curve: a second curve that ducks only the low band, below Sub cutoff.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Learned curve: set Curve mode to Learn and play a few bars of the kick. Nothing is ducked while it learns. Then set Curve mode to Match, and both curves follow the kick until it has faded. Volume scale and Sub scale change the length of each curve.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Follow ring-modulates the track with the sidechain signal.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Mode: Duck is the normal output. The two Inverse modes output only what the ducking removes, with normal or flipped polarity.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -134,10 +150,11 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A gate, expander and ducker built to stay transparent. Lookahead opens it before each hit so onsets pass untouched, smooth gain curves keep it free of clicks, and hysteresis and hold stop it chattering.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Gate, Expander or Duck mode, with Range, Hysteresis, Hold, and an Auto release that follows how fast each note decays.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab External sidechain on channels 3-4, sidechain low and high cut, and Listen.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Up to 10 ms of lookahead, 3 ms by default.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A noise gate, expander and ducker. Lookahead opens it before each hit so the onset passes untouched, hysteresis and hold stop it from chattering, and smoothed gain changes avoid clicks.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Three modes: Gate, Expander and Duck.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Threshold, range, hysteresis, ratio, attack, hold and release. Auto release follows how fast each note decays.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Up to 10 ms of lookahead, 3 ms by default.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sidechain: internal, or external on channels 3-4, with low cut and high cut filters. Listen plays the sidechain signal.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -152,7 +169,10 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Upward compressor, in three bands or one. The quiet parts are raised, so details, tails and room sound come up while the peaks stay where they are.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A multiband or single-band upward compressor. It raises the quiet parts of the signal and leaves the peaks where they are. Useful to bring up low-level detail, reverb tails and room sound.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Mode switches between three bands and a single band.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Amount sets how much the quiet parts are raised.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Time sets how fast the gain reacts, from 10 ms to 1 s.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -167,7 +187,12 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Splits each hit into its transient and its body and sets the level of each, in three bands or one. Attack sets how long a hit counts as transient. Delta plays only what the plugin changes, band by band. Auto gain keeps the average level close to the input's.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A multiband or single-band transient shaper. It splits each hit into its transient and its body and gives each its own gain.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab In multiband mode the low, mid and high bands each have a transient gain and a body gain, with adjustable crossovers.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Attack sets how long a hit counts as transient.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Delta plays only what the plugin changes, for one band or for all of them.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Auto gain keeps the average level close to the input level.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab There is also a dry/wet mix and an output gain.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -184,10 +209,12 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Adds presence and air that follow the material. Quiet high-frequency detail gets the full boost, while loud peaks and S sounds get less, so the top end opens up without getting harsh.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Presence lifts the upper mids around 5 kHz, and Air is a shelf from 12 kHz. Link moves both together.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sibilance protection holds the boost back on S sounds.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Works on left and right, or on the mid or the side alone. No latency.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A dynamic high-frequency enhancer. The presence and air it adds adapt to the signal: quiet high-frequency detail gets the full boost, while loud peaks and S sounds get less. Useful to brighten a vocal without bringing up the sibilance.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Presence boosts the upper mids around 5 kHz, and Air is a shelf from 12 kHz. Link moves both together.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sibilance protection limits the boost on S sounds.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Channels: stereo, mid only or side only.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Listen plays only what the plugin adds.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab No latency.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -202,10 +229,11 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 An equalizer with the sound of analog hardware: broad bands on stepped frequencies, and an output stage with an amplifier and a transformer that add harmonics, more as Drive goes up.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Console style: high-pass, low shelf, mid and high shelf. Mostly 3rd harmonics, with extra weight on loud bass.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tube style: low boost and cut on one frequency, high boost with width, high cut and three mid bands. Mostly 2nd harmonics.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The saturation runs at twice the sample rate to keep aliasing down, and the curves keep their analog shape up to the top octave.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 An analog-style equalizer with two models, Console and Tube. Both have broad bands on stepped frequencies and a saturating output stage that adds harmonics, more as Drive goes up.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Console: a high-pass filter, a low shelf, a mid band and a high shelf. Mostly 3rd harmonics, with extra weight on loud bass.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tube: a low boost and a low cut on the same frequency, a high boost with adjustable width, a high cut and three mid bands. Mostly 2nd harmonics.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The output stage models an amplifier and a transformer, and runs at 2x oversampling to keep aliasing down.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The EQ curves keep their analog shape up to the top octave.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -220,12 +248,14 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A six-band equalizer whose bands can also follow the level: past its threshold, a dynamic band cuts or boosts by up to its range, and returns as the level falls.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Bell, low and high shelf, low and high cut from 6 to 96 dB/oct or brickwall, notch and tilt. Each band works on both channels, left, right, mid or side.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab A dynamic band follows its own frequency range in the track, or in channels 3-4 for sidechain moves such as dipping a bass when the kick hits.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Show band picks which band's controls are shown. Listen plays what the shown band picks out.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A six-band dynamic equalizer. Each band works as a normal EQ band or as a dynamic one: past its threshold, a dynamic band cuts or boosts by up to its range, and returns as the level falls.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Filter types: bell, low shelf, high shelf, low cut, high cut, notch and tilt. Each band has gain, Q and slope, and the cuts go from 6 to 96 dB/oct or brickwall.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Dynamic controls for each band: threshold, ratio, range, attack and release.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each band works on stereo, left, right, mid or side.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sidechain: a dynamic band follows its own frequency range in the track, or in channels 3-4 for sidechain moves such as dipping a bass when the kick hits.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Show band picks which band's controls are shown. Listen plays what the shown band is picking up.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Up to 10 ms of lookahead lets dynamic bands catch fast peaks.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The curves keep their analog shape up to the top octave.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The EQ curves keep their analog shape up to the top octave.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -242,11 +272,13 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Plays a reverse reverb swell before every item on its track. The swell rises into the item's first sound and fades out just after it, in sync with the project.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Select the track that holds the items and run Track: Prevent track media buffering. Without it, swells in the first seconds after you press Play stay silent.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab At 100 % Dry/wet, the default, only the swells play: put it on a copy of the items' track or on a send.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A reverse reverb that plays a swell before every item on its track. The swell rises into the item's first sound and fades out just after it, in sync with the project. Useful to lead into a vocal phrase or a drop.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Setup: select the track that holds the items and run the action Track: Prevent track media buffering. Without it, swells in the first seconds after you press Play stay silent.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab At 100 % Dry/wet, the default, only the swells play, so put the plugin on a copy of the items' track or on a send.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each item needs at least 5 ms of silence before it.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Pre-echoes, a tempo-synced tremolo and a filter sweep can build into each item.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Length sets the swell from 1/16 to 2 bars, or in milliseconds. Fade in, Fade out and Overlap shape it.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The reverb has decay, damping, low cut, width and level controls.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Pre-echoes from a tempo-synced delay, a tempo-synced tremolo and a filter sweep can build into each item.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The latency is as long as the swell, up to 5.3 s at 48 kHz, so don't monitor live input through it.\sa180\par}
 }
 ]]></description>
@@ -264,9 +296,10 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Delays each frequency by its own amount, so a click comes out as a chirp: laser-like allpass smears, sweeps, rising or falling echoes and scattered textures.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Classic: a chain of allpass filters with no latency. Allpass stages sets the length of the chirp, Allpass frequency where it centres, and Allpass Q how narrow it rings.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Spectral: adds a delay for each octave band, Scatter, Stereo spread, note tuning with harmonics, and Feedback with Shift per echo. Its latency of one FFT is compensated by REAPER.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A dispersion effect: it delays each frequency by a different amount, so a click comes out as a chirp. It covers allpass smears, sweeps, rising or falling echoes and scattered textures.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Classic: a chain of allpass filters with no latency. Allpass stages sets the length of the chirp, Allpass frequency where it is centred, and Allpass Q how narrow it rings.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Spectral: an FFT-based mode that adds a delay for each octave band from 31 Hz to 16 kHz, Scatter, Stereo spread, note tuning with harmonics, and Feedback with Shift per echo. Delay time is set in milliseconds or synced to tempo. Its latency of one FFT block is compensated by REAPER.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab There is also a dry/wet mix and an output gain.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -283,9 +316,9 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Washes a sound out with one knob, Wash, and keeps it about as loud as the dry sound. At 0 % the sound passes unchanged. Raising Wash:\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A one-knob washout effect. A single control, Wash, washes the sound out and keeps it about as loud as the dry signal. At 0 % the signal passes unchanged. Useful for transitions: automate Wash at the end of a section. Raising Wash:\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab fades in a dotted-eighth delay, synced to the tempo, and a reverb whose decay grows from 1.7 to 9 s\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab narrows the sound to a telephone band, 420 Hz to 2.5 kHz at 100 %\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab narrows the signal with a band-pass filter, down to 420 Hz to 2.5 kHz at 100 %\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab deepens a falling-saw tremolo and slows it from 16 to 2.5 Hz\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab from 72 %, sweeps a flanger upward\sa180\par}
 }
@@ -304,11 +337,11 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A frequency shifter that moves every frequency in a band up or down by the same number of hertz.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A multiband frequency shifter. It moves every frequency in a band up or down by the same number of hertz, rather than by a musical interval.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Shifts the mid band, the mid and high bands, or the whole signal. Linkwitz-Riley crossovers at 12, 24 or 48 dB/oct split the bands, and the unshifted bands pass through unchanged.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab MIDI notes can set the shift to the note's frequency times a ratio. With the notes the sound plays, ratios such as 1, 2, 0.5 or -1 keep its harmonics in tune.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Low and high cuts from 12 to 96 dB/oct before and after the shifter, a dry/wet mix, and an opposite shift on the right channel for stereo width.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The shifter runs at twice the sample rate, so large upward shifts don't fold back from the top of the spectrum. The mirror-image sideband stays 130 dB down at 44.1 and 48 kHz.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab MIDI notes can set the shift to the note's frequency times a ratio, with glide and pitch bend. With the notes the sound plays, ratios such as 1, 2, 0.5 or -1 keep its harmonics in tune.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Low cut and high cut filters from 12 to 96 dB/oct before and after the shifter, a dry/wet mix, and an opposite shift on the right channel for stereo width.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The shifter runs at 2x oversampling, so large upward shifts don't fold back from the top of the spectrum. The mirror-image sideband stays 130 dB down at 44.1 and 48 kHz.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -326,9 +359,10 @@
 {\pard \ql \f0 \sa180 \li0 \fi0 Real-time pitch correction for vocals and monophonic instruments.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Corrects to the nearest note of a key and scale, or to the notes held on its MIDI input. Each note can follow the scale, be turned on or off, or be left free.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Correction time sets how fast a note reaches its target, Sustain drift slows the correction of sustained notes, and Pass-through leaves notes sung far from a target uncorrected.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sung vibrato scales the singer's own vibrato; Vibrato depth, rate and delay add one.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Formants are kept when shifting (Preserve formants) and can be shifted on their own.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Latency depends on Pitch range (6 to 25 ms at 48 kHz) and is compensated by REAPER.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sung vibrato scales the singer's own vibrato. Vibrato depth, rate and delay add a new one.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Preserve formants keeps the formants in place when the pitch is shifted, and Formant shift moves them on their own.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Transpose and Reference pitch are adjustable.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Latency depends on Pitch range, from 6 to 25 ms at 48 kHz, and is compensated by REAPER.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -343,12 +377,13 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Moves every note in polyphonic audio to new pitches, keeping each note's harmonics with it.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Polyphonic pitch correction and remapping. It moves every note in polyphonic audio to a new pitch and keeps each note's harmonics with it. Useful to move a sample or a loop into the key of your song.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Snaps notes to a key and scale (21 scales and chords) or to the notes held on its MIDI input. MIDI can also gate the audio, letting only the held notes through.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each pitch class can move to another class, be muted or be kept as it is.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Expression keeps part of each note's own detune and vibrato, Correct attacks corrects notes from their first moment, and Portamento slides a note to a new target.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tone balance sets the balance between the pitched part and the rest (noise, transients); above 50 % the pitched part turns into pure sine waves. Simplify sets how many notes are told apart at once.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab A note range, or Mid band only, limits what changes, so the sub and the top can keep their pitch.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each pitch class can be mapped to another one, muted or kept as it is.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Expression keeps part of each note's own detune and vibrato, Correct attacks corrects notes from their first moment, and Portamento glides a note to a new target.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tone balance sets the balance between the pitched part and the rest (noise and transients). Above 50 % the pitched part turns into pure sine waves. Simplify sets how many notes are told apart at once.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab A note range, or Mid band only, limits what changes, so the sub and the top end can keep their pitch.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Transpose, and separate input and output tuning references.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Latency is 4096 samples at 44.1 and 48 kHz with Resolution at Medium, compensated by REAPER.\sa180\par}
 }
 ]]></description>
@@ -366,8 +401,11 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Turns a loop into a full song. You lay out the sections, choose which tracks play in each one, where they come in or stop, and whether they play reversed or transposed. The script copies the loop's items into those sections and creates a region for each. It speaks through OSARA and works entirely from the keyboard.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 An arrangement tool that turns a loop into a full song. You lay out the sections (Verse, Chorus, Drop and so on), choose which tracks play in each one, where they come in or stop, and whether they play reversed or transposed. The script then copies the loop's items into those sections and creates a region for each.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Make a time selection around your loop, or select its items, then run the script.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Track settings belong to the section type, so a change in one Verse applies to every Verse. A single section can have its own settings.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab F3 previews the selected section before you build. REAPER's Undo removes the whole build in one step.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Fully keyboard-operated, with speech output through OSARA.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The keys are listed in BP Beat Arranger README.md, installed beside the script.\sa180\par}
 }
 ]]></description>
@@ -386,10 +424,13 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A parallel reverb that puts sounds in a room, with a second, metallic reverb that rings in key.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Room: a 16-line room reverb with early reflections, from a small booth to a large hall.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Metal: eight tuned resonators ring at the notes of a key and chord, or of a chord on a free pitch in Hz, from harmonic partials to the clang of a metal bar. In Key and chord, MIDI notes on the plugin's input can take over the tuning, so the ringing follows the bassline. Strike sets how hard hits excite the metal, and Metal into room places the ringing in the room.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The wet signal goes through a 48 dB/oct low cut and an optional high cut, and can duck under the dry signal. Pre-delay is set in milliseconds or note values.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A room reverb combined with a second reverb made of tuned resonators, which ring at the notes of a key and chord.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Room: a 16-line reverb with early reflections, from a small booth to a large hall, with size, decay, damping and modulation controls.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Metal: eight tuned resonators ring at the notes of a key and chord, or of a chord on a free pitch in hertz. Inharmonicity takes them from harmonic partials to the partials of a metal bar, and decay, damping, detune and density are adjustable.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab In Key and chord tuning, MIDI notes on the plugin's input can take over the tuning, so the resonators follow the bassline.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Strike sets how hard hits excite the resonators, and Metal into room sends them through the room reverb.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The wet signal goes through a 48 dB/oct low cut and an optional high cut, has a width control, and can duck under the dry signal.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Pre-delay is set in milliseconds or note values, and the dry signal can be switched off.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -404,8 +445,12 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A lush, modulated reverb that goes from a tight room to endless soundscapes, with Freeze to hold the tail.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The granular section, off by default, plays grains from the reverb tail or the input: pitched, reversed and scattered across the stereo field, and fed back into the reverb if you want clouds that build on themselves.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 An algorithmic reverb with modulation, freeze and a granular section. It goes from a short room to very long tails.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Reverb: size, decay, pre-delay, diffusion, damping, modulation depth and rate, low cut and high cut filters, and width.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Freeze holds the reverb tail.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Grains: the granular section, off by default, plays grains from the reverb tail or from the input. You control grain size, density, spray, pitch with randomization and quantize, reverse, shape and stereo spread.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Grains into reverb feeds the grains back into the reverb, so they build on themselves.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab There is also a dry/wet mix and an output gain.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -422,10 +467,10 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Widens a sound with a short delay on the left and a longer one on the right, added to the side signal only. The mono sum stays exactly the input, so the sound doesn't change in mono.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A mono-compatible Haas stereo widener. It widens a sound with a short delay on the left and a longer one on the right, added to the side signal only. The mono sum stays exactly the input, so the sound doesn't change in mono. Useful to widen a mono synth or a backing vocal.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Left and right delays from 0.1 to 40 ms.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Width from 0 to 200 %.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Low cut and high cut on the widening, with one slope from 6 to 48 dB/oct for both.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Low cut and high cut filters on the widening, with one slope from 6 to 48 dB/oct for both.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -442,10 +487,11 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 Slows a track down like a stopping tape or turntable. Automate Playrate and the envelope is the stop curve. A long sinc interpolator keeps the highs clean as the pitch drops.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A tape stop and tape start effect. It slows a track down like a stopping tape or turntable, with speed and pitch falling together. Automate Playrate and the envelope is the stop curve. Useful to end a section or to lead into a drop.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tape stop: ramp Playrate from 100 % down to 0 %, then jump back to 100 % where the music returns.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Tape start: jump to 0 % and ramp up to 100 %.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Resync at 100%: On crossfades back in time with the track when Playrate reaches 100 %. Off keeps the lag.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Resync at 100%: On crossfades back in time with the track when Playrate reaches 100 %. Off keeps the lag.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab A long sinc interpolator does the resampling.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -462,12 +508,16 @@
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
 \widowctrl\hyphauto
 
-{\pard \ql \f0 \sa180 \li0 \fi0 A vocal chain in one plugin: high-pass, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay and reverb, then output gain, resonance cut and limiter, in that order. Each module has an on/off switch, and a module that is off uses no CPU. The defaults switch on every module except pitch correction.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long reduction, and sets its own makeup gain to keep the voice as loud as before. The de-esser turns the top end down while sibilance stands out from the voice under it.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Saturation runs at twice the sample rate, with a mix for parallel saturation. Presence and air give quiet detail the full boost and hold back on loud peaks and S sounds.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The doubler adds two drifting copies to the left and right. The parallel compressor blends a heavily compressed copy at the same loudness. The delay and reverb come after the compressors, so their tails are not compressed. The delay follows the project tempo or runs in milliseconds, in ping-pong, stereo or mono, with filters, ducking, tape wow and drive. The reverb is a plate or a hall, with ducking.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The multiband compressor raises the quiet parts and turns down the loud parts of three bands, each around its own typical level, at the same loudness. The resonance cut turns down narrow peaks that stand out around a chosen frequency, with a delta to hear what it removes. The limiter keeps peaks under a ceiling with 1.5 ms of lookahead.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab 6.5 ms of latency, 17 ms with the defaults, which REAPER compensates. Pitch correction adds 6 to 25 ms at 48 kHz, depending on Pitch range, and the resonance cut 512 samples.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 A vocal channel strip: a complete vocal chain in one plugin. Useful to get a vocal mix done in a few seconds.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Modules, in signal order: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each module has an on/off switch, and a module that is off uses no CPU. By default every module is on except pitch correction.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long gain reduction, and sets its own makeup gain to keep the voice as loud as before. The de-esser turns the top end down while sibilance stands out from the voice under it.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The EQ has a low band, a mid band with adjustable frequency and a high band. Saturation has Console and Tube styles, runs at 2x oversampling and has a mix control for parallel saturation. Presence and air give quiet detail the full boost and hold back on loud peaks and S sounds.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The doubler adds two drifting copies, one on the left and one on the right. The parallel compressor blends in a heavily compressed copy at the same loudness.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The multiband compressor works on three bands, each around its own typical level: it raises the quiet parts (upward) and turns down the loud parts (downward), at the same loudness.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The delay and reverb come after the compressors, so their tails are not compressed. The delay follows the project tempo or runs in milliseconds, in ping-pong, stereo or mono, with filters, ducking, tape wow and drive. The reverb is a plate or a hall, with pre-delay, filters, width and ducking.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab The resonance cut turns down narrow peaks that stand out around a chosen frequency, with a delta switch to hear what it removes. The limiter keeps peaks under a ceiling with 1.5 ms of lookahead.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab 6.5 ms of latency, 17 ms with the defaults, which REAPER compensates for. Pitch correction adds 6 to 25 ms at 48 kHz, depending on Pitch range, and the resonance cut 512 samples.\sa180\par}
 }
 ]]></description>
       </metadata>
@@ -494,6 +544,46 @@ ReaPack
 {\pard \ql \f0 \sa180 \li360 \fi-360 3.\tx360\tab Choose Extensions > ReaPack > Browse packages and install the plugins and scripts you want.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Update\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 Choose Extensions > ReaPack > Synchronize packages. ReaPack updates every installed package to its latest version.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Plugins\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 The effects are grouped by category, as in ReaPack's package browser. In REAPER's FX browser their names all start with "BP". Each package's full description, with its controls and latency, is in ReaPack under About this package.\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Bass\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Bass Enhancer}: a bass enhancer with a fundamental generator and an octave-down subharmonic generator, each with its own amount, brightness and distortion. The generators are fed from the low band below an adjustable crossover (20 to 200 Hz, 12 to 120 dB/oct, minimum or linear phase). You also get separate levels for the dry signal, the dry lows and the generators, a low cut on the generators and a Solo lows switch. Useful to add weight to a bass or kick that lacks low end.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Sub Chain}: a complete sub bass processing chain: drive, a resonant low-pass filter (12 to 96 dB/oct), a harmonic generator with its own bell EQ, stereo harmonics that stay mono below a frequency you set, noise and ring modulation layers, and a two-band limiter with a clipper on the low band. The input is summed to mono, the limiters have 5 ms of lookahead, and the distortion can run at 2x or 4x oversampling. Useful to turn even a simple saw wave into a powerful sub.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Dynamics\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Band Clipper}: a multiband or single-band clipper. In multiband mode the low, mid and high bands each have their own gain and a Softness control that goes from hard clipping to soft clipping, with adjustable crossovers. Includes a ceiling, an output clipper, delta monitoring per band and 2x, 4x or 8x oversampling. Useful to control peaks per band ahead of a limiter.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Carve}: a dynamic resonance suppressor with a sidechain input. It attenuates resonant peaks across the spectrum, and with another track on channels 3-4 it also ducks the frequencies that track occupies. Controls include depth, sharpness, threshold, attack, release and the frequency range to work on. It processes in stereo, left/right or mid/side, and has a dry/wet mix and delta monitoring. Useful to make room for a vocal in a busy mix.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Compressor}: a compressor with four characters (Clean, Punchy, Smooth and Glue), threshold, ratio, knee, attack, release, auto makeup gain, up to 10 ms of lookahead and a dry/wet mix for parallel compression. Stereo, mid, side or mid/side operation with adjustable stereo link, and an external sidechain with a low cut filter and sidechain listen.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP De-Esser}: a de-esser with wideband and split-band modes, relative or absolute detection and up to 10 ms of lookahead. A third mode, Separate, splits the sibilance from the rest of the voice and gives each its own level, with no threshold to set. In that mode the sibilance gets its own compressor and tone control, and a high shelf can brighten the rest of the voice. You can listen to the detection band, to what is removed, or solo each part.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Ducker}: a volume shaper and sidechain ducker, triggered by an external sidechain, by the track's own input or by MIDI notes. The ducking curve is drawn with points or learned from the sidechain signal, the low band has a curve of its own, and the curve length can sync to tempo. The detector has low cut and high cut filters, Follow ring-modulates the track with the sidechain, and an inverse mode outputs only what the ducking removes. Useful to duck a bass under a kick without setting up a compressor.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Gate}: a noise gate, expander and ducker with threshold, range, hysteresis, ratio, attack, hold, release and auto release. Up to 10 ms of lookahead, and an external sidechain with low cut and high cut filters and sidechain listen.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Lift}: a multiband or single-band upward compressor with two controls, Amount and Time. Useful to bring up low-level detail, reverb tails and room sound without raising the peaks.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Transient Shaper}: a multiband or single-band transient shaper with transient and body gain per band, adjustable attack time and crossovers, auto gain, delta monitoring and a dry/wet mix.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 EQ\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Air}: a dynamic high-frequency enhancer with a presence band around 5 kHz and an air shelf from 12 kHz. The boost adapts to the signal level, and a sibilance protection control limits it on S sounds. Presence and Air can be linked, and Listen plays only what the plugin adds. Stereo, mid or side operation, with no latency. Useful to brighten a vocal without bringing up the sibilance.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Analog EQ}: an analog-style equalizer with two models and stepped frequencies. Console has a high-pass filter, a low shelf, a mid band and a high shelf. Tube has a low boost and cut, a high boost with adjustable width, a high cut and three mid bands. An oversampled saturation stage is controlled by Drive: Console adds mostly 3rd harmonics, Tube mostly 2nd.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Dynamic EQ}: a six-band dynamic equalizer. Each band offers several filter types, such as bell, low/high shelf, low/high cut, notch or tilt. You get gain, Q and slope for every band, with cuts up to 96 dB/oct or brickwall, plus dynamic controls such as threshold, ratio, range, attack and release. Bands can work in stereo, left/right or mid/side, and can be triggered from an external sidechain. There is also up to 10 ms of lookahead so dynamic bands catch fast peaks, a Listen switch to hear what a band is picking up, and an output gain.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Experimental\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Reverse Reverb}: a reverse reverb that plays a swell before each item on its track, ending at the item's start. The swell length is synced to tempo or set in milliseconds, with optional pre-echoes, tempo-synced tremolo and filter sweep. The reverb has decay, damping, low cut and width controls and a dry/wet mix. Latency equals the swell length, up to 5.3 s at 48 kHz. Useful to lead into a vocal phrase or a drop.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Filter\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Smear}: a dispersion effect, which delays each frequency by a different amount. Classic mode is a zero-latency allpass filter chain with adjustable stages, frequency and Q. Spectral mode is FFT-based, with a delay per octave band, scatter, stereo spread, note tuning with harmonics, and feedback with frequency shift. The delay time can sync to tempo, and there is a dry/wet mix.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 OneKnobPlugins/Washout\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Dotted Telephone Flutter}: a one-knob washout effect. The Wash control brings in a tempo-synced dotted-eighth delay, a reverb, a band-pass filter that narrows to 420 Hz to 2.5 kHz, a tremolo and, above 72 %, a flanger, with level compensation. Useful for transitions: automate Wash at the end of a section.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Pitch\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Band Shift}: a multiband frequency shifter. It shifts the mid band, the mid and high bands or the full signal by a fixed number of hertz, with Linkwitz-Riley crossovers, input and output filters, a dry/wet mix and an opposite shift on the right channel for stereo width. MIDI notes can control the shift, with glide and pitch bend. The shifter runs at 2x oversampling.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Live Tune}: real-time pitch correction for vocals and monophonic instruments. It corrects to a key and scale or to MIDI notes, with correction time, per-note settings, formant preservation, formant shift and vibrato controls. Transpose and reference pitch are adjustable. Latency is 6 to 25 ms at 48 kHz, depending on the pitch range you choose.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Remap}: polyphonic pitch correction and remapping. It snaps the notes in polyphonic audio to a key and scale or to MIDI notes, or maps each pitch class to another. MIDI notes can also gate the audio. Other controls include transpose, expression, portamento and tone balance, and you can limit the processing to a note range or to the mid band. Useful to move a sample or a loop into the key of your song.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Space\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Alloy}: a 16-line room reverb with early reflections, combined with a bank of eight tuned resonators. The resonators are tuned to a key and chord, to a free pitch in hertz or to incoming MIDI notes, with their own decay, damping and inharmonicity. Strike sets how hard hits excite them, and Metal into room sends them into the reverb. Low cut and high cut filters and ducking on the wet signal, and pre-delay in milliseconds or note values.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Glacier}: an algorithmic reverb with size, decay, pre-delay, diffusion, modulation, damping, width and freeze, and low cut and high cut filters. A granular section plays grains from the reverb tail or the input, with grain size, density, pitch, reverse, stereo spread and feedback into the reverb.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Stereo\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Haas Widener}: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Time\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Tape Stop}: a tape stop and tape start effect driven by one automatable parameter, Playrate (100 % to 0 %), with sinc interpolation and an optional resync to the track at 100 %. Useful to end a section or to lead into a drop.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Vocal\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Vocal Strip}: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Each module has an on/off switch. Useful to get a vocal mix done in a few seconds.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Scripts\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 Scripts are added to REAPER's Actions list.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Beat Arranger}: an arrangement tool that turns a loop into a full song structure. You define the sections and which tracks play in each, and the script copies the loop's items into place and creates a region for each section. Fully keyboard-operated, with speech output through OSARA.\sa180\par}
 }
 ]]></description>
   </metadata>
