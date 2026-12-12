@@ -41,7 +41,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 
 - **BP Air**: a dynamic high-frequency enhancer with a presence band around 5 kHz and an air shelf from 12 kHz. The boost adapts to the signal level, and a sibilance protection control limits it on S sounds. Stereo, mid or side operation, with no latency. Useful to brighten a vocal without bringing up the sibilance.
 - **BP Analog EQ**: an analog-style equalizer with two models and stepped frequencies. Console has a high-pass filter, a low shelf, a mid band and a high shelf. Tube has a low boost and cut, a high boost, a high cut and three mid bands. An oversampled saturation stage is controlled by Drive.
-- **BP Dynamic EQ**: a six-band dynamic equalizer. Each band can be a bell, a low or high shelf, a low or high cut (6 to 96 dB/oct or brickwall), a notch or a tilt, on stereo, left, right, mid or side, with threshold, ratio, range, attack, release and an internal or external sidechain. Up to 10 ms of lookahead.
+- **BP Dynamic EQ**: a six-band dynamic equalizer. Each band offers several filter types, such as bell, low/high shelf, low/high cut, notch or tilt. You get gain, Q and slope for every band, plus dynamic controls such as threshold, ratio, attack and release. Bands can work in stereo, left/right or mid/side, and can be triggered from an external sidechain.
 
 ### Experimental
 
