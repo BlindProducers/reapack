@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="fa94ab33487d182dd194d9eadb991b1528d69937">
+<index version="1" name="Blind Producers" commit="1958ff59ecddcf2203e15b3983fd2c7a831cf464">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -479,6 +479,26 @@
         <source>https://github.com/BlindProducers/reapack/raw/296cb451795171a38f50c0bacce846633daca861/Stereo/BP%20Haas%20Widener.jsfx</source>
       </version>
     </reapack>
+    <reapack name="BP Imager.jsfx" type="effect" desc="BP Imager">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 A multiband stereo imager with a stereoizer for mono material and correlation readouts. It changes only the side signal, so the mono sum always equals the input's. Useful to widen a mix, keep the low end mono or give a mono sound some width.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Bands sets 1 to 4 bands, split at up to three crossovers by Linkwitz-Riley filters (24 dB/oct). The controls of unused bands are hidden.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Each band has a width, from 0 % (mono) through 100 % (unchanged) to 200 %, and a stereoize amount that adds width to mono material. Stereoize uses an all-pass filter chain instead of a delay, so it adds no echo or comb filtering: each channel rises evenly across the spectrum, by about 3 dB at 100 %, within 0.5 dB per auditory band. At 100 % a mono band reaches a correlation near 0. Width applies after stereoize, so 0 % keeps a band mono.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Phase switches the crossovers between minimum phase, with no latency, and linear phase, which delays the output by 50 ms plus one block (61 ms at 48 kHz). REAPER compensates for it. In minimum phase the mid and side get the same phase shift, so the tone stays the same.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Listen plays the stereo output, its mono sum or its side signal alone. Solo band plays one band.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Correlation shows how alike the left and right outputs are, from +1 (mono) through 0 (fully wide) to -1. Below 0 the side is louder than the mid, and the sound gets much quieter in mono. There is one readout for the whole output and one per band, averaged over 300 ms and measured before Listen and Solo band. Lowest correlation holds the lowest value since playback started from stop. The readouts are parameters, so a screen reader can read them in the FX window or in OSARA's parameter list.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-13T18:02:53Z">
+        <changelog><![CDATA[Initial release]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/1958ff59ecddcf2203e15b3983fd2c7a831cf464/Stereo/BP%20Imager.jsfx</source>
+      </version>
+    </reapack>
   </category>
   <category name="Time">
     <reapack name="BP Halftime.jsfx" type="effect" desc="BP Halftime">
@@ -598,7 +618,8 @@ ReaPack
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Alloy}: a 16-line room reverb with early reflections, combined with a bank of eight tuned resonators. The resonators are tuned to a key and chord, to a free pitch in hertz or to incoming MIDI notes, with their own decay, damping and inharmonicity. Strike sets how hard hits excite them, and Metal into room sends them into the reverb. Low cut and high cut filters and ducking on the wet signal, and pre-delay in milliseconds or note values.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Glacier}: an algorithmic reverb with size, decay, pre-delay, diffusion, modulation, damping, width and freeze, and low cut and high cut filters. A granular section plays grains from the reverb tail or the input, with grain size, density, pitch, reverse, stereo spread and feedback into the reverb.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Stereo\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Haas Widener}: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Haas Widener}: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Imager}: a multiband stereo imager with up to four bands, each with its own width and stereoize amount, and minimum or linear phase crossovers. Stereoize widens mono material with an all-pass filter chain instead of a delay, so it adds no echo or comb filtering. Only the side signal changes, so the mono sum always equals the input's. Correlation readouts for the whole output and each band, and the lowest correlation since playback started, can be read by a screen reader. Listen plays the mono sum or the side alone, and Solo band plays one band. Useful to widen a mix, keep the low end mono or give a mono sound some width.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Time\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Halftime}: a tempo-synced half-speed effect. It plays a track at half speed or slower (1.5x to 8x, with the pitch falling with the speed) and restarts on the beat grid every 1/32 note to 16 bars, with triplet and dotted lengths, so it stays in time with the song. Reverse playback, crossfade smoothing with Sustain and Percussive modes, a band split that slows only one frequency range, Power with fade in and fade out from instant to 16 bars, and a dry/wet mix. Useful for half-time drops and octave-down layers.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Tape Stop}: a tape stop and tape start effect driven by one automatable parameter, Playrate (100 % to 0 %), with sinc interpolation and an optional resync to the track at 100 %. Useful to end a section or to lead into a drop.\sa180\par}
