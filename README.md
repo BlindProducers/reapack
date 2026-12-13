@@ -69,6 +69,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 ### Stereo
 
 - **BP Haas Widener**: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.
+- **BP Imager**: a multiband stereo imager with up to four bands, each with its own width and stereoize amount, and minimum or linear phase crossovers. Stereoize widens mono material with an all-pass filter chain instead of a delay, so it adds no echo or comb filtering. Only the side signal changes, so the mono sum always equals the input's. Correlation readouts for the whole output and each band, and the lowest correlation since playback started, can be read by a screen reader. Listen plays the mono sum or the side alone, and Solo band plays one band. Useful to widen a mix, keep the low end mono or give a mono sound some width.
 
 ### Time
 

@@ -1,0 +1,602 @@
+desc:BP Imager
+author: Blind Producers
+version: 1.0
+tags: stereo imager width stereoize widener multiband mid side mono compatible correlation meter linear-phase
+changelog:
+  Initial release
+about:
+  A multiband stereo imager with a stereoizer for mono material and correlation readouts. It changes only the side signal, so the mono sum always equals the input's. Useful to widen a mix, keep the low end mono or give a mono sound some width.
+  - Bands sets 1 to 4 bands, split at up to three crossovers by Linkwitz-Riley filters (24 dB/oct). The controls of unused bands are hidden.
+  - Each band has a width, from 0 % (mono) through 100 % (unchanged) to 200 %, and a stereoize amount that adds width to mono material. Stereoize uses an all-pass filter chain instead of a delay, so it adds no echo or comb filtering: each channel rises evenly across the spectrum, by about 3 dB at 100 %, within 0.5 dB per auditory band. At 100 % a mono band reaches a correlation near 0. Width applies after stereoize, so 0 % keeps a band mono.
+  - Phase switches the crossovers between minimum phase, with no latency, and linear phase, which delays the output by 50 ms plus one block (61 ms at 48 kHz). REAPER compensates for it. In minimum phase the mid and side get the same phase shift, so the tone stays the same.
+  - Listen plays the stereo output, its mono sum or its side signal alone. Solo band plays one band.
+  - Correlation shows how alike the left and right outputs are, from +1 (mono) through 0 (fully wide) to -1. Below 0 the side is louder than the mid, and the sound gets much quieter in mono. There is one readout for the whole output and one per band, averaged over 300 ms and measured before Listen and Solo band. Lowest correlation holds the lowest value since playback started from stop. The readouts are parameters, so a screen reader can read them in the FX window or in OSARA's parameter list.
+
+slider1:bands=3<0,3,1{1,2,3,4}>Bands
+slider2:xo1=120<40,2000,1:log>Crossover 1 (Hz)
+slider3:xo2=1000<100,8000,1:log>Crossover 2 (Hz)
+slider4:xo3=6000<500,16000,1:log>Crossover 3 (Hz)
+slider5:wd1=100<0,200,1>Band 1 width (%)
+slider6:sz1=0<0,100,1>Band 1 stereoize (%)
+slider7:wd2=100<0,200,1>Band 2 width (%)
+slider8:sz2=0<0,100,1>Band 2 stereoize (%)
+slider9:wd3=100<0,200,1>Band 3 width (%)
+slider10:sz3=0<0,100,1>Band 3 stereoize (%)
+slider11:wd4=100<0,200,1>Band 4 width (%)
+slider12:sz4=0<0,100,1>Band 4 stereoize (%)
+slider13:phase=1<0,1,1{Minimum,Linear}>Phase
+slider14:listen=0<0,2,1{Stereo,Mono,Side}>Listen
+slider15:solo=0<0,4,1{Off,Band 1,Band 2,Band 3,Band 4}>Solo band
+slider16:mc=1<-1,1,0.01>Correlation
+slider17:ml=1<-1,1,0.01>Lowest correlation
+slider18:mb1=1<-1,1,0.01>Band 1 correlation
+slider19:mb2=1<-1,1,0.01>Band 2 correlation
+slider20:mb3=1<-1,1,0.01>Band 3 correlation
+slider21:mb4=1<-1,1,0.01>Band 4 correlation
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow
+//   m = (L + R) / 2, s = (L - R) / 2; the mid is never changed, so the mono sum is always the input's
+//   d = A(m): the stereoizer, an all-pass chain (below) that decorrelates the mid without changing its spectrum
+//   per band k: side out = width_k * (s_k + stereoize_k * d_k); out L = m + side out, out R = m - side out
+// Bands: Linkwitz-Riley 24 dB/oct crossovers. A band count below 4 moves the unused crossovers to the Nyquist
+//   frequency, where their filters pass everything, and gives the missing bands the top band's settings.
+//   Minimum phase: s and d are split by a crossover tree (2, then 1 and 3); the low pair gets crossover 3's
+//     all-pass and the high pair crossover 1's, and m gets all three, so mid and side keep the same phase.
+//   Linear phase: zero-phase FIRs with the same magnitudes (lp_k = |LR low-pass at crossover k|), as the
+//     complementary sum  side out = u4 x + (u1 - u2) lp_1 x + (u2 - u3) lp_2 x + (u3 - u4) lp_3 x  for x = s
+//     and d, with u_k the band gains; m and the plain terms are delayed by the latency. The FIRs run as a
+//     uniformly partitioned FFT convolution of s + i d, only over the partitions a crossover's filter fills, and
+//     only while their factor is not zero. Latency hl + blk (50 ms plus one block of 512 samples at 48 kHz).
+// Stereoizer: 2nd-order all-pass sections spaced one ERB apart from 50 Hz up, so the phase turns once per
+//   auditory band: each channel's level changes by under 0.5 dB per auditory band at 100 %, and mid and added
+//   side are decorrelated about evenly across the spectrum. 100 % on a mono band gives a correlation near 0.
+// Readouts: correlation of the output (before Listen and Solo band) over 300 ms, overall and per band
+//   (the bands from a Linkwitz-Riley tree on the output), updated every 100 ms while the output is above
+//   -80 dBFS. Lowest correlation holds the lowest overall value while playing or recording, from the moment
+//   playback starts from stop. REAPER also runs @init at playback start and after a render, so @init leaves it.
+// Phase switches fade out over 5 ms, change mode and latency at the next block, then fade back in, in linear
+//   phase once the delayed signal arrives.
+
+sq2 = sqrt(2);
+k2 = 2 * sq2;                 // SVF all-pass = x - 2 k bp, k = sqrt(2)
+dc_tiny = 10 ^ -18;           // keeps filter states out of the denormal range
+q_thr = 10 ^ -10;             // input below this counts as silence
+g_off = tan($pi * 0.4999);    // tan(pi f / srate) of an unused crossover
+m_tc = 0.3;                   // readout averaging time (s)
+m_gate = 10 ^ -8;             // -80 dBFS mean power
+
+// fixed memory: header and per-kernel state, then small arrays
+m_hdr = 0;                                      // [0], [1]: srate and nd of the tan table
+H_SR = 8;   H_F = 16;  H_P0 = 24;  H_P1 = 32;   // per kernel slot j = 2 k + s: design srate, frequency, partitions
+m_act = 40; m_xf = 44; m_wt = 48;  m_run = 52;  // per kernel k: active slot, crossfading, wait, convolution on
+m_fk = 56;                                      // per kernel: crossover frequency to design
+m_dec = 64;                                     // stereoizer sections: a1, a2, w1, w2
+m_acc = 320; m_avg = 335;                       // readouts: sums and averages of LL, RR, LR (overall, bands 1-4)
+G_T = 352;  G_V = 368;                          // targets and smoothed: u1-4, v1-4, solo, solo band 1-4, -, mono, side
+F_T = 384;  F_V = 388;                          // ln tan(pi f / srate) of crossovers 1-3
+m_st = 400;                                     // filter states (64)
+
+function geometry() local(n)
+(
+  blk = 512;
+  while (srate > 50000 * blk / 512) ( blk *= 2; );
+  inv_blk = 1 / blk;
+  hl = floor(0.05 * srate + 0.5);
+  lat = hl + blk;
+  np = ceil((2 * hl + 1) / blk);
+  nd = 1024;
+  while (nd < 4 * hl && nd < 32768) ( nd *= 2; );
+  idle_n = lat + srate;
+  m_des = 65536;                       // design FFT, 2 nd slots
+  m_tan = 131072;                      // tan(pi j / nd), j = 0 .. nd / 2
+  m_ker = m_tan + 16400;               // one side of a zero-phase kernel, hl + 1 taps
+  n = ceil((m_ker + hl + 1) / (4 * blk)) * 4 * blk;
+  m_wrk = n; n += 4 * blk;             // FFT buffers: aligned to their size, so none crosses a 65536-slot page
+  m_inb = n; n += 4 * blk;
+  m_y = n;   n += 24 * blk;            // kernel k: outputs of slots A and B at m_y + 8 blk k (+ 4 blk)
+  m_hr = n;  n += 12 * blk * np;       // kernel spectra: slot j at + 2 blk np j, bin by bin, partitions together
+  m_hi = n;  n += 12 * blk * np;
+  m_xr = n;  n += 4 * blk * np;        // input spectra: per bin 2 np slots, the newest at fi and fi + np
+  m_xi = n;  n += 4 * blk * np;
+  m_dly = n; n += 3 * lat;             // s, d, m delayed by the latency
+);
+
+function build_tan() local(j)
+(
+  j = 0;
+  loop(nd / 2, m_tan[j] = tan($pi * j / nd); j += 1; );
+  m_tan[nd / 2] = 10 ^ 30;
+  m_hdr[0] = srate;
+  m_hdr[1] = nd;
+);
+
+function decor_design() local(e0 e1 i e fq r th p)
+(
+  e0 = 21.4 * log10(1 + 0.00437 * 50);
+  e1 = 21.4 * log10(1 + 0.00437 * min(20000, 0.45 * srate));
+  dn = floor(e1 - e0 + 0.5);
+  p = m_dec;
+  i = 0;
+  loop(dn,
+    e = e0 + i + 0.5;
+    fq = (10 ^ (e / 21.4) - 1) / 0.00437;
+    r = exp(-$pi * 1.4 * 24.7 * (0.00437 * fq + 1) / srate);
+    th = 2 * $pi * fq / srate;
+    p[0] = -2 * r * cos(th);
+    p[1] = r * r;
+    p += 4;
+    i += 1;
+  );
+);
+
+function decor(x) local(p a1 a2 w1 t)
+(
+  p = m_dec;
+  loop(dn,
+    a1 = p[0]; a2 = p[1]; w1 = p[2];
+    t = x - a1 * w1 - a2 * p[3];
+    x = a2 * t + a1 * w1 + p[3];
+    p[3] = w1;
+    p[2] = t;
+    p += 4;
+  );
+  x;
+);
+
+function clear_dec() local(p) ( p = m_dec + 2; loop(dn, p[0] = p[1] = 0; p += 4; ); );
+function clear_d() ( clear_dec(); memset(m_st + 12, 0, 12); );
+
+// --- minimum-phase filters (trapezoidal SVFs, k = sqrt(2)); a1, a2, a3 from the crossover's g ---
+
+// Linkwitz-Riley crossover, state at p: sets xo_lo (low band) and xo_ap (all-pass); the high band is xo_ap - xo_lo
+function lr4(x, p, a1, a2, a3) local(v1 v2 v3)
+(
+  v3 = x - p[1]; v1 = a1 * p[0] + a2 * v3; v2 = p[1] + a2 * p[0] + a3 * v3;
+  p[0] = 2 * v1 - p[0]; p[1] = 2 * v2 - p[1];
+  xo_ap = x - k2 * v1;
+  v3 = v2 - p[3]; v1 = a1 * p[2] + a2 * v3; xo_lo = p[3] + a2 * p[2] + a3 * v3;
+  p[2] = 2 * v1 - p[2]; p[3] = 2 * xo_lo - p[3];
+);
+
+// the crossover's all-pass alone, state at p
+function ap2(x, p, a1, a2, a3) local(v1 v2 v3)
+(
+  v3 = x - p[1]; v1 = a1 * p[0] + a2 * v3; v2 = p[1] + a2 * p[0] + a3 * v3;
+  p[0] = 2 * v1 - p[0]; p[1] = 2 * v2 - p[1];
+  x - k2 * v1;
+);
+
+function set_coefs() local(g)
+(
+  g = exp(F_V[0]); x1a = 1 / (1 + g * (g + sq2)); x1b = g * x1a; x1c = g * x1b;
+  g = exp(F_V[1]); x2a = 1 / (1 + g * (g + sq2)); x2b = g * x2a; x2c = g * x2b;
+  g = exp(F_V[2]); x3a = 1 / (1 + g * (g + sq2)); x3b = g * x3a; x3c = g * x3b;
+);
+
+// --- linear-phase crossovers ---
+
+function slot_ok(k, s) local(j) ( j = 2 * k + s; H_SR[j] === srate && H_F[j] === m_fk[k]; );
+
+// the convolution of kernel k is needed while its factor (u_k - u_k+1 or v_k - v_k+1) is not zero
+function need(k)
+(
+  G_T[k] !== G_T[k + 1] || G_T[4 + k] !== G_T[5 + k] ||
+    (sm_g > 0 && (G_V[k] !== G_V[k + 1] || G_V[4 + k] !== G_V[5 + k]));
+);
+
+// zero-phase FIR with |LR low-pass| at m_fk[k], cut where its tail is below -90 dB, into slot s
+function design(k, s) local(fq ltc len ndk st j t ptr p0 p1 p i gi sc hr hi jj)
+(
+  fq = m_fk[k];
+  ltc = 1 / tan($pi * fq / srate);
+  len = min(hl, ceil(2.5 * srate / fq) + 32);
+  ndk = 1024;                          // design grid: 4 kernel lengths, so time aliasing stays below -90 dB
+  while (ndk < 4 * len && ndk < nd) ( ndk *= 2; );
+  st = nd / ndk;
+  ptr = m_des;
+  j = 0;
+  loop(ndk,
+    t = m_tan[(j <= ndk / 2 ? j : ndk - j) * st] * ltc;
+    t *= t;
+    ptr[0] = 1 / (1 + t * t);
+    ptr[1] = 0;
+    ptr += 2;
+    j += 1;
+  );
+  fft_ipermute(m_des, ndk);
+  ifft(m_des, ndk);
+  sc = 1 / (ndk * 2 * blk);            // the design IFFT and the convolution IFFT are both unnormalized
+  i = 0;
+  loop(len + 1, m_ker[i] = m_des[2 * i] * sc; i += 1; );
+  p0 = floor((hl - len) / blk);
+  p1 = floor((hl + len) / blk);
+  j = 2 * k + s;
+  hr = m_hr + 2 * blk * np * j;
+  hi = m_hi + 2 * blk * np * j;
+  p = p0;
+  loop(p1 - p0 + 1,
+    memset(m_wrk, 0, 4 * blk);
+    i = 0;
+    gi = p * blk;
+    loop(blk,
+      abs(gi - hl) <= len ? m_wrk[2 * i] = m_ker[abs(gi - hl)];
+      i += 1;
+      gi += 1;
+    );
+    fft(m_wrk, 2 * blk);
+    ptr = m_wrk;
+    jj = p;
+    loop(2 * blk, hr[jj] = ptr[0]; hi[jj] = ptr[1]; ptr += 2; jj += np; );
+    p += 1;
+  );
+  H_SR[j] = srate;
+  H_F[j] = fq;
+  H_P0[j] = p0;
+  H_P1[j] = p1;
+);
+
+// y = sum over the kernel's partitions of H_p X_(now - p), for kernel k slot s; the valid output is y's second half
+function mac(k, s, y) local(j p0 n hr hi xr xi yp)
+(
+  j = 2 * k + s;
+  p0 = H_P0[j];
+  n = H_P1[j] - p0 + 1;
+  hr = m_hr + 2 * blk * np * j + p0;
+  hi = m_hi + 2 * blk * np * j + p0;
+  xr = m_xr + fi + p0;
+  xi = m_xi + fi + p0;
+  yp = y;
+  loop(2 * blk,
+    yp[0] = mem_multiply_sum(hr, xr, n) - mem_multiply_sum(hi, xi, n);
+    yp[1] = mem_multiply_sum(hr, xi, n) + mem_multiply_sum(hi, xr, n);
+    hr += np; hi += np; xr += 2 * np; xi += 2 * np; yp += 2;
+  );
+  ifft(y, 2 * blk);
+);
+
+function run_kernel(k)
+(
+  mac(k, m_act[k], m_y + 8 * blk * k);
+  m_xf[k] ? mac(k, 1 - m_act[k], m_y + 8 * blk * k + 4 * blk);
+);
+
+// each kernel's active slot designed for its current crossover, now
+function ensure_designs() local(k)
+(
+  k = 0;
+  loop(3,
+    !slot_ok(k, m_act[k]) ? ( slot_ok(k, 1 - m_act[k]) ? m_act[k] = 1 - m_act[k] : design(k, m_act[k]); );
+    k += 1;
+  );
+);
+
+// at each block of blk samples: spectrum of the last 2 blk inputs, kernel designs, then the convolutions
+function lin_boundary() local(w xr xi k s des)
+(
+  memcpy(m_wrk, m_inb, 4 * blk);
+  memcpy(m_inb, m_inb + 2 * blk, 2 * blk);
+  fft(m_wrk, 2 * blk);
+  fi = fi > 0 ? fi - 1 : np - 1;
+  w = m_wrk;
+  xr = m_xr + fi;
+  xi = m_xi + fi;
+  loop(2 * blk,
+    xr[0] = xr[np] = w[0];
+    xi[0] = xi[np] = w[1];
+    w += 2; xr += 2 * np; xi += 2 * np;
+  );
+  des = 0;                             // at most one design per block
+  k = 0;
+  loop(3,
+    m_xf[k] ? (
+      m_act[k] = 1 - m_act[k];
+      m_xf[k] = 0;
+      m_wt[k] = 1;
+    ) : m_wt[k] > 0 ? (
+      m_wt[k] -= 1;
+    );
+    s = m_act[k];
+    !slot_ok(k, s) && m_wt[k] <= 0 && !des ? (
+      !slot_ok(k, 1 - s) ? ( design(k, 1 - s); des = 1; );
+      m_xf[k] = 1;                     // crossfade to the other slot over the next block
+    );
+    (m_run[k] = need(k)) ? run_kernel(k);
+    k += 1;
+  );
+);
+
+// --- parameters ---
+
+function tset(i, x) ( G_T[i] !== x ? ( G_T[i] = x; 1; ) : 0; );
+function fset(i, x) ( F_T[i] !== x ? ( F_T[i] = x; 1; ) : 0; );
+
+function show_sliders()
+(
+  nb !== shown_nb ? (
+    shown_nb = nb;
+    slider_show(2 ^ 1, nb >= 2);
+    slider_show(2 ^ 2, nb >= 3);
+    slider_show(2 ^ 3, nb >= 4);
+    slider_show(2 ^ 6 + 2 ^ 7, nb >= 2);
+    slider_show(2 ^ 8 + 2 ^ 9, nb >= 3);
+    slider_show(2 ^ 10 + 2 ^ 11, nb >= 4);
+    slider_show(2 ^ 14 + 2 ^ 17 + 2 ^ 18, nb >= 2);
+    slider_show(2 ^ 19, nb >= 3);
+    slider_show(2 ^ 20, nb >= 4);
+  );
+);
+
+function set_targets() local(chg i fq ny)
+(
+  nb = floor(max(0, min(3, bands)) + 0.5) + 1;
+  chg = tset(0, max(0, min(200, wd1)) / 100);
+  chg += tset(1, nb >= 2 ? max(0, min(200, wd2)) / 100 : G_T[0]);
+  chg += tset(2, nb >= 3 ? max(0, min(200, wd3)) / 100 : G_T[1]);
+  chg += tset(3, nb >= 4 ? max(0, min(200, wd4)) / 100 : G_T[2]);
+  chg += tset(4, G_T[0] * max(0, min(100, sz1)) / 100);
+  chg += tset(5, nb >= 2 ? G_T[1] * max(0, min(100, sz2)) / 100 : G_T[4]);
+  chg += tset(6, nb >= 3 ? G_T[2] * max(0, min(100, sz3)) / 100 : G_T[5]);
+  chg += tset(7, nb >= 4 ? G_T[3] * max(0, min(100, sz4)) / 100 : G_T[6]);
+  sol = floor(solo + 0.5);
+  sol > nb || nb < 2 ? sol = 0;
+  chg += tset(8, sol > 0);
+  sol > 0 ? ( i = 1; loop(4, chg += tset(8 + i, sol === i); i += 1; ); );
+  lis = floor(listen + 0.5);
+  chg += tset(14, lis === 1);
+  chg += tset(15, lis === 2);
+  chg ? sm_g = sm_len;
+  G_T[4] + G_T[5] + G_T[6] + G_T[7] > 0 ? d_on = 1;
+  ny = 0.45 * srate;
+  fq = min(max(40, xo1), ny); m_fk[0] = fq;
+  fq = min(max(xo2, fq), ny); m_fk[1] = fq;
+  fq = min(max(xo3, fq), ny); m_fk[2] = fq;
+  chg = fset(0, log(nb >= 2 ? tan($pi * m_fk[0] / srate) : g_off));
+  chg += fset(1, log(nb >= 3 ? tan($pi * m_fk[1] / srate) : g_off));
+  chg += fset(2, log(nb >= 4 ? tan($pi * m_fk[2] / srate) : g_off));
+  chg ? sm_f = sm_len;
+  lin_t = phase >= 0.5;
+  show_sliders();
+);
+
+function smooth_g() local(i) ( i = 0; loop(16, G_V[i] += (G_T[i] - G_V[i]) * sm_c; i += 1; ); );
+function snap_g()
+(
+  memcpy(G_V, G_T, 16);
+  d_on = G_T[4] + G_T[5] + G_T[6] + G_T[7] > 0;
+  !d_on ? clear_d();
+);
+function smooth_f() local(i) ( i = 0; loop(3, F_V[i] += (F_T[i] - F_V[i]) * sm_c; i += 1; ); );
+
+// everything that carries audio, as on a fresh start; kernel designs stay
+function clear_stream() local(k)
+(
+  memset(m_st, 0, 64);
+  clear_dec();
+  memset(m_inb, 0, 4 * blk);
+  memset(m_y, 0, 24 * blk);
+  memset(m_xr, 0, 8 * blk * np);
+  memset(m_dly, 0, 3 * lat);
+  pos = wpos = fi = qn = 0;
+  bank_on = 0;
+  k = 0;
+  loop(3, m_xf[k] = m_wt[k] = 0; m_run[k] = need(k); k += 1; );
+);
+
+function reset_readouts()
+(
+  memset(m_acc, 0, 30);
+  m_warm = nacc = m_cnt = 0;
+  ml = 1;
+  m_post |= 2 ^ 16;
+);
+
+// correlation of readout set i (3 i: LL, RR, LR), or -2 when too quiet to read
+function corr_of(i) local(ll rr lr)
+(
+  ll = m_avg[3 * i]; rr = m_avg[3 * i + 1]; lr = m_avg[3 * i + 2];
+  0.5 * (ll + rr) < m_gate ? -2 : (
+    ll * rr <= 0 ? 0 : floor(100 * max(-1, min(1, lr / sqrt(ll * rr))) + 0.5) / 100;
+  );
+);
+
+function update_readouts() local(c mask playing)
+(
+  mask = m_post;
+  m_post = 0;
+  playing = play_state === 1 || play_state === 5;
+  (c = corr_of(0)) > -2 ? (
+    c !== mc ? ( mc = c; mask |= 2 ^ 15; );
+    playing && c < ml ? ( ml = c; mask |= 2 ^ 16; );
+  );
+  nb > 1 ? (
+    (c = corr_of(1)) > -2 && c !== mb1 ? ( mb1 = c; mask |= 2 ^ 17; );
+    (c = corr_of(2)) > -2 && c !== mb2 ? ( mb2 = c; mask |= 2 ^ 18; );
+    nb > 2 && (c = corr_of(3)) > -2 && c !== mb3 ? ( mb3 = c; mask |= 2 ^ 19; );
+    nb > 3 && (c = corr_of(4)) > -2 && c !== mb4 ? ( mb4 = c; mask |= 2 ^ 20; );
+  );
+  mask ? sliderchange(mask);
+);
+
+// each time REAPER runs @init: on load, on a sample rate change, at playback start and after a render
+function start()
+(
+  sm_c = 1 - exp(-1 / (0.015 * srate));  // 15 ms smoothing of gains, crossovers and listening switches,
+  sm_len = ceil(0.15 * srate);            // then snapped to the targets
+  upd_n = floor(0.1 * srate);
+  geometry();
+  m_hdr[0] !== srate || m_hdr[1] !== nd ? build_tan();
+  decor_design();
+  set_targets();
+  memcpy(G_V, G_T, 16);
+  memcpy(F_V, F_T, 3);
+  sm_g = sm_f = 0;
+  d_on = G_T[4] + G_T[5] + G_T[6] + G_T[7] > 0;
+  set_coefs();
+  ensure_designs();
+  cur_lin = lin_t;
+  sw = sw_wait = 0;
+  sw_g = 1;
+  fade_n = ceil(0.005 * srate);
+  clear_stream();
+  !ro_ready ? ( reset_readouts(); ro_ready = was_stopped = 1; );
+  pdc_bot_ch = 0;
+  pdc_top_ch = 2;
+  pdc_delay = cur_lin ? lat : 0;
+);
+
+start();
+
+@serialize
+// Present so REAPER keeps memory (the kernel designs) across @init on play start
+file_var(0, ser_version);
+
+@slider
+set_targets();
+lin_t !== cur_lin ? sw = 1 : sw === 1 ? sw = 2;   // fade out, and @block switches; or fade back in
+cur_lin ? (
+  // a convolution switched on mid-block: its output for this block comes from the spectra already stored
+  k = 0;
+  loop(3, !m_run[k] && need(k) ? ( m_run[k] = 1; run_kernel(k); ); k += 1; );
+);
+
+@block
+sw === 1 && sw_g <= 0 ? (
+  lin_t !== cur_lin ? (
+    cur_lin = lin_t;
+    pdc_delay = cur_lin ? lat : 0;
+    cur_lin ? ensure_designs();
+    clear_stream();
+  );
+  sw = 2;
+  sw_wait = cur_lin ? lat : 0;
+);
+play_state === 1 || play_state === 5 ? (
+  was_stopped ? reset_readouts();
+  was_stopped = 0;
+) : play_state <= 0 ? (
+  was_stopped = 1;
+);
+nacc > 0 ? (
+  dk = 1 - exp(-nacc / (m_tc * srate));
+  i = 0;
+  loop(15,
+    m_avg[i] = m_warm ? m_avg[i] + (m_acc[i] / nacc - m_avg[i]) * dk : m_acc[i] / nacc;
+    m_acc[i] = 0;
+    i += 1;
+  );
+  m_warm = 1;
+  (m_cnt += nacc) >= upd_n ? ( m_cnt = 0; update_readouts(); );
+  nacc = 0;
+);
+
+@sample
+xl = spl0;
+xr = spl1;
+abs(xl) < q_thr && abs(xr) < q_thr ? (
+  qn += 1;
+) : (
+  qn > idle_n ? clear_stream();
+  qn = 0;
+);
+qn > idle_n ? (
+  spl0 = spl1 = 0;
+) : (
+  sm_g > 0 ? ( (sm_g -= 1) > 0 ? smooth_g() : snap_g(); );
+  sm_f > 0 ? ( (sm_f -= 1) > 0 ? smooth_f() : memcpy(F_V, F_T, 3); set_coefs(); );
+  m = 0.5 * (xl + xr) + dc_tiny;
+  s = 0.5 * (xl - xr) + dc_tiny;
+  d = d_on ? decor(m) : 0;
+
+  cur_lin ? (
+    o = m_dly + 3 * wpos;
+    so = G_V[3] * o[0] + G_V[7] * o[1];
+    mo = o[2];
+    o[0] = s; o[1] = d; o[2] = m;
+    (wpos += 1) >= lat ? wpos = 0;
+    k = 0;
+    loop(3,
+      m_run[k] ? (
+        o = m_y + 8 * blk * k + 2 * (blk + pos);
+        ys = o[0];
+        yd = o[1];
+        m_xf[k] ? (
+          a = 0.5 - 0.5 * cos($pi * (pos + 1) * inv_blk);
+          o += 4 * blk;
+          ys += (o[0] - ys) * a;
+          yd += (o[1] - yd) * a;
+        );
+        so += (G_V[k] - G_V[k + 1]) * ys + (G_V[4 + k] - G_V[5 + k]) * yd;
+      );
+      k += 1;
+    );
+    o = m_inb + 2 * (blk + pos);
+    o[0] = s;
+    o[1] = d;
+    (pos += 1) >= blk ? ( pos = 0; lin_boundary(); );
+  ) : (
+    lr4(s, m_st, x2a, x2b, x2c);      lo = xo_lo; hi = xo_ap - lo;
+    lr4(lo, m_st + 4, x1a, x1b, x1c); b1 = xo_lo; b2 = xo_ap - b1;
+    lr4(hi, m_st + 8, x3a, x3b, x3c); b3 = xo_lo; b4 = xo_ap - b3;
+    sl = G_V[0] * b1 + G_V[1] * b2;
+    sh = G_V[2] * b3 + G_V[3] * b4;
+    d_on ? (
+      lr4(d, m_st + 12, x2a, x2b, x2c);  lo = xo_lo; hi = xo_ap - lo;
+      lr4(lo, m_st + 16, x1a, x1b, x1c); b1 = xo_lo; b2 = xo_ap - b1;
+      lr4(hi, m_st + 20, x3a, x3b, x3c); b3 = xo_lo; b4 = xo_ap - b3;
+      sl += G_V[4] * b1 + G_V[5] * b2;
+      sh += G_V[6] * b3 + G_V[7] * b4;
+    );
+    so = ap2(sl, m_st + 24, x3a, x3b, x3c) + ap2(sh, m_st + 26, x1a, x1b, x1c);
+    mo = ap2(ap2(ap2(m, m_st + 28, x2a, x2b, x2c), m_st + 30, x3a, x3b, x3c), m_st + 32, x1a, x1b, x1c);
+  );
+  yl = mo + so;
+  yr = mo - so;
+
+  m_acc[0] += yl * yl; m_acc[1] += yr * yr; m_acc[2] += yl * yr;
+  nb > 1 || G_V[8] > 0 ? (
+    !bank_on ? ( memset(m_st + 36, 0, 24); bank_on = 1; );
+    lr4(yl, m_st + 36, x2a, x2b, x2c); lo = xo_lo; hi = xo_ap - lo;
+    lr4(lo, m_st + 40, x1a, x1b, x1c); l1 = xo_lo; l2 = xo_ap - l1;
+    lr4(hi, m_st + 44, x3a, x3b, x3c); l3 = xo_lo; l4 = xo_ap - l3;
+    lr4(yr, m_st + 48, x2a, x2b, x2c); lo = xo_lo; hi = xo_ap - lo;
+    lr4(lo, m_st + 52, x1a, x1b, x1c); r1 = xo_lo; r2 = xo_ap - r1;
+    lr4(hi, m_st + 56, x3a, x3b, x3c); r3 = xo_lo; r4 = xo_ap - r3;
+    m_acc[3] += l1 * l1;  m_acc[4] += r1 * r1;  m_acc[5] += l1 * r1;
+    m_acc[6] += l2 * l2;  m_acc[7] += r2 * r2;  m_acc[8] += l2 * r2;
+    m_acc[9] += l3 * l3;  m_acc[10] += r3 * r3; m_acc[11] += l3 * r3;
+    m_acc[12] += l4 * l4; m_acc[13] += r4 * r4; m_acc[14] += l4 * r4;
+    G_V[8] > 0 ? (
+      yl += (G_V[9] * l1 + G_V[10] * l2 + G_V[11] * l3 + G_V[12] * l4 - yl) * G_V[8];
+      yr += (G_V[9] * r1 + G_V[10] * r2 + G_V[11] * r3 + G_V[12] * r4 - yr) * G_V[8];
+    );
+  ) : (
+    bank_on = 0;
+  );
+  nacc += 1;
+
+  G_V[14] + G_V[15] > 0 ? (
+    o = 0.5 * (yl + yr);
+    a = 0.5 * (yl - yr);
+    yl += G_V[14] * (o - yl) + G_V[15] * (a - yl);
+    yr += G_V[14] * (o - yr) + G_V[15] * (a - yr);
+  );
+  sw ? (
+    sw === 1 ? (
+      sw_g = max(0, sw_g - 1 / fade_n);
+    ) : sw_wait > 0 ? (
+      sw_wait -= 1;
+    ) : (
+      (sw_g += 1 / fade_n) >= 1 ? ( sw_g = 1; sw = 0; );
+    );
+    yl *= sw_g;
+    yr *= sw_g;
+  );
+  spl0 = yl;
+  spl1 = yr;
+);
