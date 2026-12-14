@@ -1,0 +1,1020 @@
+desc:BP 3D Panner
+author: Blind Producers
+version: 1.0
+tags: 3d panner binaural hrtf spatial headphones elevation distance room externalization
+changelog:
+  Initial release
+about:
+  Places a sound anywhere around your head: in front, behind, above, below, near or far. It filters the sound through head-related transfer functions (HRTFs) measured on a KEMAR dummy head, so listen on headphones. Useful to place an instrument, a voice or an effect in 3D space, or to make a binaural mix.
+  - Azimuth turns the sound around you: 0 degrees is straight ahead, 90 right, -90 left and 180 behind. Elevation raises it, from -90 (below) to 90 (overhead).
+  - Distance moves the sound from 0.2 to 50 m. Closer than about 1 m the near ear gets louder than the far ear, as with a real sound beside the head. Far away the highs fade, as they do in air. Distance attenuation sets how much quieter the sound gets as it moves away: Natural (6 dB per doubling of distance, so 0.2 m is 14 dB louder than 1 m), Half (3 dB) or Off. Moving the distance does not delay the sound.
+  - Width spreads the left and right input channels apart around the azimuth, up to 180 degrees between them. At 0 the two channels are mixed into one point.
+  - Focus sets how much detail of the ear's filtering is kept. 100 % is the full measurement, which places the sound most clearly in front, behind or above. Lower values smooth the filtering, for a less coloured sound that is less clearly placed.
+  - Room adds the reflections and reverb of a small, medium or large room or a hall (reverb times of about 0.3, 0.5, 1 and 1.9 s), which helps the sound seem to come from outside your head. The reflections come from the walls of a modelled room and follow the source as it moves. Room level changes the level of the room sound only. It is hidden while Room is Off.
+  - Head size scales the timing and filtering to a smaller or larger head than the dummy head's, from 80 to 120 %. Try a few values to find the one that sounds most natural to you.
+  - Output gain sets the level after everything else.
+  - The plugin delays the sound by 0.5 ms, and REAPER compensates for it.
+  - HRTF data: MIT KEMAR measurements by Bill Gardner and Keith Martin, MIT Media Lab, 1994. The processing follows research on minimum-phase HRTFs with a separate interaural delay (Kulkarni, Isabelle and Colburn, 1999), spherical-harmonic HRTF models (Romigh and others, 2015), HRTFs near the head (Brungart and Rabinowitz, 1999; Romblom and Cook, 2008), head-size scaling (Middlebrooks, 1999), head shadow (Brown and Duda, 1998) and air absorption (ISO 9613-1).
+slider1:az_s=0<-180,180,1>Azimuth (degrees)
+slider2:el_s=0<-90,90,1>Elevation (degrees)
+slider3:dist_s=1<0.2,50,0.01:log>Distance (m)
+slider4:wid_s=0<0,180,1>Width (degrees)
+slider5:foc_s=100<0,100,1>Focus (%)
+slider6:room_s=1<0,4,1{Off,Small,Medium,Large,Hall}>Room
+slider7:rlev_s=0<-24,12,0.1>Room level (dB)
+slider8:datt_s=0<0,2,1{Natural (-6 dB per doubling),Half (-3 dB per doubling),Off}>Distance attenuation
+slider9:head_s=100<80,120,1>Head size (%)
+slider10:out_s=0<-24,12,0.1>Output gain (dB)
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+// Signal flow
+//   Direct sound: each input channel is a virtual source (one source, from L + R, while Width is 0). Each source has a
+//   minimum-phase FIR per ear (the head-related transfer function magnitude, built at run time from the model below,
+//   with Focus, near-field level, distance level and air absorption folded in), then a fractional delay per ear (the
+//   interaural time difference). FIRs are rebuilt every update period while a parameter moves, and crossfaded.
+//   Room: the input's mid feeds 24 image-source reflections (orders 1 and 2 of a shoebox room) and a 16-line feedback
+//   delay network for the late tail. Each reflection has its own delay and head shadow per ear.
+// HRTF model, fitted offline to the MIT KEMAR measurements (normal pinna; Gardner and Martin 1994):
+//   the directional transfer function (diffuse-field equalized) of the left ear, smoothed to 58 bands on the ERB
+//   scale (1 ERB apart up to 2.5 kHz, 1/2 ERB above), as real spherical harmonics of order 6 (below 1 kHz), 8 (below
+//   2 kHz) and 12. The right ear is the left ear mirrored. The per-ear delay is a 6th-order expansion of the delay
+//   KEMAR shows at low frequencies (excess phase over the minimum phase, 0.1 to 1.5 kHz).
+//   SH: k = n n + n + m; m > 0: sqrt2 P(n,m) cos(m phi); m = 0: P(n,0); m < 0: sqrt2 P(n,|m|) sin(|m| phi); P fully
+//   normalized, no Condon-Shortley phase; head frame x front, y left, z up.
+// Near field: each ear looks up the direction from that ear to the source, and gets a level and delay from the
+//   path around a sphere (straight when the ear sees the source, tangent plus arc when it does not).
+// Head size scales the delays and moves the spectral features down in frequency as the head grows.
+// Focus blends each ear's band levels with their smooth outline (the first 3 cosine terms over the ERB scale).
+
+sq2 = sqrt(2);
+LN20 = log(10) / 20;
+c_snd = 343;
+a0 = 0.0875;                  // head radius at 100 % (m)
+NB = 58; NCOEF = 7594; NTAU = 49;
+dc_tiny = 10 ^ -18;
+
+// fixed memory
+M_DAT = 0;                    // model coefficients: 7594 band coefficients (dB), then 49 delay coefficients (ms)
+M_HDR = 7680;                 // [0] data decoded, [1] fractional delay table built
+M_TBL = 7700;                 // character table of the data
+M_PA = 7900; M_PB = 8100;     // Legendre recurrence factors, index 13 n + m
+M_C1 = 8300; M_PMM = 8320;
+M_Y = 8400;                   // spherical harmonics at one direction (169)
+M_BV = 8600; M_HEL = 8700; M_HER = 8800;   // band levels (dB): raw, left ear, right ear
+M_BOFF = 8900; M_BLEN = 9000; M_BC = 9100; M_BWT = 9200;
+M_BS = 9300; M_BSW = 9500;    // Focus: 3 orthonormal outline vectors over the bands, and with weights
+M_DLY = 9700;                 // ear delays (samples) of channel c, ear e at 3 (2 c + e): current, step, next
+M_FP = 9720;                  // late tail: line lengths, gains and damping (16 each)
+M_RP = 9800;                  // reflections: 48 entries of 10: delay, step, low gain, step, high gain, step,
+                              //   buffer, next delay, next low gain, next high gain
+M_BLO = 10496; M_BW = 11648; M_AIR = 12800;   // per FFT bin: band index and weight, air absorption (dB/m)
+M_W = 16384;                  // FFT work, inside one 65536-slot page
+M_SINC = 20480;               // fractional delay table: 1024 phases of 16 taps
+M_KER = 36864;                // FIR kernels, reversed: (2 (2 c + e) + slot) KMAX
+M_HL = 45056; M_HR = 47104; M_HM = 49152;   // FIR inputs L, R, L + R, each written twice (2 x 1024)
+M_E = 51200;                  // ear delay lines of channel c, ear e at M_E + 2048 (2 c + e), written twice
+M_FDN = 65536;                // late tail: 16 lines of 32768
+M_RB1 = 589824;               // order-1 reflections: wall-filtered input as low and high part, interleaved
+M_RB2 = 851968;               // order-2 reflections: input filtered by two walls; both written twice (mirrored)
+FS = 32768; FMASK = FS - 1;
+RS = 65536; RMASK = RS - 1; RS4 = 4 * RS;
+KMAX = 1024; HMS = 1024; EM = 1024; EMASK = EM - 1; SP = 1024;
+e00 = M_E; e01 = M_E + 2048; e10 = M_E + 4096; e11 = M_E + 6144;
+  fb0 = M_FDN + 0 * FS; fb1 = M_FDN + 1 * FS; fb2 = M_FDN + 2 * FS; fb3 = M_FDN + 3 * FS; fb4 = M_FDN + 4 * FS; fb5 = M_FDN + 5 * FS; fb6 = M_FDN + 6 * FS; fb7 = M_FDN + 7 * FS; fb8 = M_FDN + 8 * FS; fb9 = M_FDN + 9 * FS; fb10 = M_FDN + 10 * FS; fb11 = M_FDN + 11 * FS; fb12 = M_FDN + 12 * FS; fb13 = M_FDN + 13 * FS; fb14 = M_FDN + 14 * FS; fb15 = M_FDN + 15 * FS;
+
+// sample-rate dependent sizes
+nfft = srate <= 50000 ? 512 : (srate <= 100000 ? 1024 : 2048);
+nh = nfft / 2;
+L = min(nh, ceil(0.0034 * srate));        // FIR length (3.4 ms)
+TAPN = floor(L / 8);                      // FIR taper
+U = srate <= 50000 ? 256 : (srate <= 100000 ? 512 : 1024);   // update period (about 5 ms)
+invU = 1 / U;
+D0 = floor(0.0005 * srate + 0.5);         // ear delay for a source straight ahead
+smk = 1 - exp(-U / (0.025 * srate));       // 25 ms parameter smoothing
+
+// ---------------------------------------------------------------------------------------------------------------
+// model data
+
+function dec(s) local(i n)
+(
+  n = strlen(s);
+  i = 0;
+  while (i < n) (
+    M_DAT[dpos] = (M_TBL[str_getchar(s, i)] * 64 + M_TBL[str_getchar(s, i + 1)]) * 64 + M_TBL[str_getchar(s, i + 2)] - 131072;
+    dpos += 1;
+    i += 3;
+  );
+);
+
+function load_data() local(i)
+(
+  i = 0;
+  loop(64, M_TBL[str_getchar("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+-", i)] = i; i += 1; );
+  dpos = 0;
+  dec("VyzWB8W67W2GW0SV-oW0kW0gVzOW0ZV-fV+WV+IV-RW0yW09V-+V-pW01W0MV-mW01V-aV-wW04W01V-+W01V--W0NW0YW04W0EW02W02W02V--V-xW04W01W00V-oV-tV-tV--W04V-+W01W00VxBWHgW9iW3aW0iV-fW1AW13VxrW0uV-RVzeVzIV-5W1VW0EV-zV-hW02W0YV-dW01V-KV-sW07W02V-yW02V-+W0aW0s");
+  dec("W07W0MW03W03W04V--V-uW06W01W00V-gV-oV-nV-+W07V-zW02W00VvBWOxWDiW52W0+V-WW1eW1UVw7W1EV-CVygVyAV+jW26W0KV-yV-ZW03W0nV-TW02V-2V-pW09W02V-xW02V-zW0pW1DW0AW0VW04W04W05V-+V-rW08W01V--V-XV-iV-hV-zW0AV-yW02W00VszWX1WI8W6hW1IV-MW2AW1zVuDW1eV+xVxaVww");
+  dec("V+IW2oW0RV-wV-PW04W10V-HW03V+kV-kW0CW03V-vW03V-yW14W1bW0DW0fW05W05W07V-+V-oW0BW02V--V-NV-bV-bV-yW0DV-wW03W00VqVWg2WN5W8VW1fV-AW2lW2VVs4W24V+eVwNVvXVzpW3YW0YV-vV-EW06W1IV-5W03V+NV-fW0GW04V-tW04V-xW1NW21W0HW0qW06W06W09V-zV-kW0EW02V--V-CV-UV-T");
+  dec("V-xW0GV-vW04W00VnmWq4WScWAXW22V+zW3PW35VpjW2aV+JVv0Vt+VzIW4OW0gV-tV-3W07W1cV+sW04Vz+V-aW0JW05V-rW05V-wW1hW2WW0LW11W07W08W0BV-yV-gW0HW03V--V-0V-LV-LV-vW0KV-tW05W00VhHWzfWV1WDQW21VtWVqfW1oVkpW47VyqVw1VqrVyPW5yW21V-pVzlW1pW4QW7DW0VVwZV-8W02W0H");
+  dec("V-wW0wV-yW0nW3KW0-W0rW09V-zW06V--V-zW0AW08V-TV+9VweV-MW0CW01V-sV-rW05VX+X9IWZrWIqV-YVifVdcV-5VgtW6nVy1V+tVr9VxDW4xW2SV-CVxiW2FW6EWAlW1WVuSVzrW0eW0MW0HW2KV+UVzRV-gV-bW3pW16V-cW05V-tV-WW08V-0W08V-aVzeV+KV+xV-kV-uV-tW07VTxXOjWN8WI3VySVatVZlVsq");
+  dec("VcXW9TVzkWBUVzTVxqV-0W1+V+SVwmW1aW2qWCtW0fVvYVytW12W0aW0oW4JV-TVxjVy-W06W34W1oV+JV-nV-vV-oV-eV+PV-jW1QVzHV-lV-XV+uW0TV-vW0JVPDXceWAmWHAVwOVdsVULVpCVXUWFNW0bW9lVf-VyUVz8W1OVznVwfW0AVzLW0+W27VxXVyZW2UW0tW1WW4xW0SVwSVyCV+-W1vW1RVzOV-IV-vW03V-Q");
+  dec("VzQV-GW6LVyLV-FVzBV-GW1DW07W0gVB5Xs-VuLWDqVvVVjtVCMVlVVXnWK-W0XWC4VrPVxhVuiW01Vz9VwiW1xW9BWIEW3GVvMVwrW5QW0FW3BW6zV-pW3UW3TV+tW0bW2jVwyV+7W0JW0yV+pV+UV-RW68W2DV+wV-KV+gW1mW0lW0zUwwY9GVoPWCMVsXVn8V1nVZOVaoWRdW66WIQV+qVzfVpkVyNV+FV+AW0XWAoWLA");
+  dec("W2mVxxVxdW9KV-JW4DWAUW0NV+jVwAVzZW5TW30VvCVzDW1PW3aVzzVyiW0MW0gVzYW0EW0qVz8W5LW2DW15Ur1YNOVgcW5kVw1Vk3VA5VTiVhXWYvWBhWO3WC9W58VlYVvtW0GW47V-9W6mWMWW4cW7VV-5WEuV+8W57W8iW4XVwPVvSV-CW6TW2uVwCVz5W2SW5yV+lVxTV+gV-zW2QW1vW3aW0hW9VW4CW1fUuIYXuVdx");
+  dec("W3pVxWVg2Ve6Va5VuGWcbWFGWHNWO4WCqVjzVuIW2WW8hW3DW5nWLMWBNWHfW5iWO9VvmW2MV-WW3FVu2VwWV-QW6YW3hV+RV+JW35W5nV+JVxmVzeW2CV-wV-hV-KW1bW9bW5lW1TUuHYiUVnDW7dV+0Vd-V-nVmkW39WZLWEzWDSWL-WKzVjPVtVW45W9QW5AWAcW9IW8tWJmWCKWX3VnZVxzVskVyjVvzVnRVsiW5bW2l");
+  dec("W20W0AW2DW33VzuVx9V+QW1nVveVxLVu7V+NW57W3rV+iVyaVwQVtAV+hW1jV-jW0FW3YW0fVz1V+8VxQVzWW4-W2qV+9VyJW1PW30W1OW1kW0VVyGVyuW1wW1XV+lV+jV-NVvmVyAVylUnBYxgVyOWBbV-PVagW81VzKWEaWQLWByWKQW9PWLwVhfVs-W5SW9XW7UWFgVwXV-hWNZWDVWbBVd7VsvVpfVwvVw9VpAVnQW19");
+  dec("W0dW40W1SW0oV-qW0tV-aV-KW0UV-+V+vVs1VxQV-kV+IVtYV+xVz4VwcW0aW6lW19V-yW5uW5hV+jV-VVwJVzwW3ZW2KVzhVxhW1gW4kW1iV+nW0DV-WV+LW0yW5UW0eW2yV-fVuxVxuVxhUfgZ6xW1kWDXW1DVdnW6XW3JWQ5WEbWBlWO-V+QWFkVgwVuhW6nWBBW6qWGFVnPVp3WMjWCXWVtVVOVsBVo9Vw3VshVwZVnr");
+  dec("VwdV-SW6uW35V-0VxhW2DW3CVzQVzcW7TW5sVtWVyQVwMVwKVjaW5KW1DW2JW1nW2DW4JW1UV-4W5IW3vW1BVyzV+xW06W0qV+5VyvW1UW2cW0ZV+MW19W0hVxhV+jW5DW4QW54W2WVzBVzcVzzUcsZDFVyhWCAW3RVlNW00W7CWXTW8uW9kWRsVngW4AVhCVwvW6LW90W57WAjVlgVjhWE+WAZWN3VUCVtuVshVuQVqgW2z");
+  dec("Vv5VwaV-tW6dW2lV-DVxsW1TV+HV+bVxaW69WDYVzIW0KVxJVvVVaqWDNW45W4UV-CW1CW5EW2pVx2W3sW5TW20VxWW0jV+fW0TV+lV+AV-YW0QW0WV-jV+ZW3wV-YVwDW3dW2YW5TW32W0ZW0NW34UZsZJTV+rWD7W3RVpGW2xW9UWbyW5WW5sWLrVlAVwEVcQVxnW6nW8JW4xW2vVttVk1W91W87WEhVZqVvcVvrVrWVni");
+  dec("W9vW5WVxdW3gW7lW3dV-7VwnVzHVvIW28W1wW12WElW5zV-OVw0VvgVVqWLvW4yW59V-vW1-W5uW3rVyXVwqW3jW2EVtvW03VyEW1RVzoW0XVzWW18W0EW1yVyIV+pW2WVvDVzfV-cW7kW26W3NW2OW9qUV6ZOyW82WJoW2KVtVW9uW94Wh3W2EW2mWCQVrPVrlVXFVwrW6yW7zW7DV-mVwtVpFWAMW6oWAGVjUVx1VvlVtR");
+  dec("VxUW7JWFbW1RW94W7nW5gVyBVxoVtaVwDW7UW6tVyqW8jWD0VzTVvnVvDVXGWTcW66W3hW3zW1tW3qV-lVvkVocV+OW2GVvtVz2VwlV-fVz6W3eV-NW46V+xW3OVu3VzXW0yV-UVu7VzUW76W2mW3zW47WJUUSfZTJVymWQYW3hVpqW8qWC8Wp2VzHW47WA0Vz-VpoVa0VssW67W6eW7eW3HVprVxTWBeW87W5kVtIVxWVwJ");
+  dec("V+DW5TVt2WE3W8gW7-W86W7TVwRVykVsjVwMW4xW6-Vv-VzLWAEV+rVx-VvpViYWRwW6pW05W4GW0oVxRVuQVyMVoEVrXVzUVxMVwBVycVvxW1RW5FW3HW8SV+dW2jVtuW08W3vW5rVvFVzqW2nW2-W10W6UWQHVj+VxRVzOVzTVxJVzpVymW52W3bW6QW5aW7LW0EV-FVzDW5tW0VW3IV+0W3WW0GW1MVzlW1CV-iW22V++");
+  dec("W2uV+9W1gVwJW1eW1bVz+V+DVwCVzQVzMVzTVskW3AW0nW1eW2bW53W1mW2DW0zW2DVy7W2RV+nW14Vy1V+yW1oW2JW1qW2ZV-nW21W2cW3tVyZVydV+3V-OVzCVzLV+pV-7V+JV-SW1BW0TV+EW2wW4FW0AW0rW0IW1VW0BW3cW23W0VV-YV-NUR+ZMaVmwWUeW9TVgtW88WGMWuvVzjW5EWA1WH7VtKVXwVqRW0eW8vW6B");
+  dec("W2VVoRV-vWAkW7xW2ZVweVzrVu9W06W4hVdwW6OW0AW4KW8dW6yVzrVyOVsvVxaV+oW1JW0hVtLW2mV-jVvvVyjVtFWGVW4QW0cW2WVvoVtbVmdW9UVwYVs3VwRVyRVw6V+NVvKW6IW4HW53W9hV-dV-NV+IW0-W8kWAZV-QV+ZVxWW0qV-7W63WLNVhfVwHV-ZV+hVzCW1lW1MW8TW4DWCHW09W9hW0nW2pV+kW9IW2XW6D");
+  dec("W2hW0HVxpV-9VwCW1bVzdW2eW0YV-EVxTW1yVveV+sW0lW0-W1MVxDV+ZV+gVxvVo3W7PW2XW1qW1rW4AW14W1gV-vV-mVxwW2lVtaW3CVwWV-SV+rW0+W0aW1aVydW0LV-BW1qVzpV+aV+mW1MV+0V+eV+uW12V+aW0pW2jV-+VvpW1FW4yW0DV-mV-cW0zW0oW45W1xW1WW1NW2sULLZQDVmAWZFWFwVVTWLoWIGWzzW3u");
+  dec("W0PWJgWUnVxtVQhVrfVziWAuW7IW17Vp6W0-W7-W7aW07VujVzaVtQW0lVz-VYDV-uVuYW1cW7xW4GW0-VwWVryV+SV+qW0+W04Vu0W1TV+rVvhVzEVySWA4W2YW0SW3bVsmVxsVlvWB-W1CV-JVzVV-iVxQV+kV+dW5yW0kW5BW5-V+8W3lW3iW0zW8CW6bW3XW1EVsUW2gV+AW3SWCIVlWVwzW2kVzYW28W5JW6SW5iW5q");
+  dec("W9QVv4W2CW0TW6bV+GW8HW4IW3vW5nVybVviVztVtVW2kVyKW1eVzxVxbVw0V-TVxnVxJW0PW1PW4gV-SV+WW27VwgVm9WB4W4JV-bW1hW20V+OW0uVyzVztV+AW1oVrUW6GVy2W0eVx5W0lVysW31Vu-V-PVx0V+wV-qW21V-uW48Vz9W1FV+JW2GV-FW2YW3ZW1SVuNW0HW5KW0RW1RV+KW0PV-pW3TW21W0tW2dW5uUM0");
+  dec("ZSSVkaWawWI0VaeWR9WJ3X0rW6iVxoWOhWQ5VwvVO2VtNVzPWBOWAQV-oVqRW3EWCIW5UVz0VuJV+HVt2W14W0EVazV+ZVtSW1eW65W29W1CVvyVrzV+7V+wW22VvDVuCW3+VzmVupVzWV-IW8LW2DW0EW3pVwOVyzVjeWBeW40W5XW0ZW1aVx-V+jW1zW4ZV-HW5HW3wVzBW45W3aW3RW8xW3ZW0LW2EVu8W2OVzDW2YW8d");
+  dec("VogVySW4BVzNW40W4kW6tW2rW5-W2cVslVwVV+GW5BV+iW59W5aW11W65VxLVwdVxiVu1W2SVzLW1DV+3Vx0VtZV-rV-JVzEV-mW0lW4UW2dV+cW3xVxaVlrWDSW3-VzMW1TV-kVyyW0fVyaVxvV-rW3wVuPW7UV+KW22VxXW0cVyBW3JVt+V+LVvaV+DW00W4GW0aW5rVyWW2gVzwW2bV+kW3yW3ZW3CVsVV+wW4GV-aW1a");
+  dec("V+fW08V+GW21W1zV-UW2jW86UDSZVeVsBWjEWJtVlfWE+WGaXA8W5hVymWJdWGOVzBVPLVqVW1IWAJW7WWAbVqOW2hWI+W9MVzIVrXV+WVsnW2OVxkVd0VxoVrkV-gW3vW2pV+sVutVrDW1zVx9VxzVwmVwrW8ZV+kVsSVyoVzLW77W1-W2hW6vVw4VzfVtRWB6W3uW2-W0DW33VxBV+pW49W1vW0EW48W5bVxgW8CW47V+Y");
+  dec("W4tVz2Vy1W1IVsQW3yV+sW3GW7aVtdVyZW41VywW40W51W3fV+sW1lW05VsvVxHVxfW6sV+YW5MW3+V+KW4WVwEVziVxFVvRW1iV+xW0HVs+VzuVyNW25W3OVxPV+hW18W3mW34VzfW4rVwvVojWDzW5fVyIW1XV+tVyPV+gVyRW05W3WW2iVy6W5lW0LW3BVwZW12VzVW2lVutVzDVwhVyHW1bW5KW1AW66VxlW3iV+AW1r");
+  dec("W0fW8gW15W5EVtiVzBW8VW1OW3RV-DV-oVzuW0jW2NV+BW4mWARU2PZUBW8QWodWOKVsbVvqWGTXCBW3hVxcWEMWBZVyIVUyVrrV-wWHrW2ZWCYVuXW0vWKHWAWVxGVwKV-TVoKW4WVt+VfQVw7VtyW1MW1fV+EVzhVv5VstW6xVuDVtEW4GVvuW5GV+dVsiVxsV-hW25W2hW4BW7cVuHW1FVvpWCjW2NW14V-gW5fVzdV-e");
+  dec("W4gW1CW0cW20W1jVvfW8EWAXVxiW2BVyeVu5W0HVpbW32W0dW2xW5eVyGVy-W1-Vz1W5xW4rW0MVzWW2mW4BVvoVvWVxkW4mVzRW48W3IV+MW3gVutV-yVxvVy1W1VV+5V+JVrnV-KV+6W0yW6qW49W17W39W4oW5dVyLW54VyOVuTWBBW4UVwnW1fVxKVy9VzEVxjW2MW6MW0YVyeW5RW2SW5YVz6W1DVyuW2FVwdVyGVxx");
+  dec("VvZW3zW5qW20W5hVzZW5FVzbW13W2AW6zV+ZW8LV+XVxdW2WW0sW2nV+VV-gVylV+ZW0aVyLW47WAzTtaZa3WUGWviWR5VmsVr6WFWXC+W69Vv8WKjWALVvgVd5VqeW0-WGtW12W7JW1-V-FW8JWARVwwVyHW1xVrRW6aVrPVqAVxYV-ZW6VV-8V-6Vz8VvnVqJW6ZVw8VxKWBhV+UV--VxqVunVymVzKW0ZW0lW61W6JVym");
+  dec("W6-VvjWBxW5DV+uV+RW1VVwmV+lW4IV-MW0UW2kW25VvFW5NWDnVzgV+7VzeVy9V-lVtrW1hW2EW2pW5oVz4VysW0GVzzW3uW1EVzTVy7W1-W2nV-IVujVz4W5YVyiW4DW1+V-4W1eVxUW17V+VVxXW29VwsVytVvuW0wV-rW0RW9cW82W4AW24W4NW5-V+HW3VVyFVxWW7pW4NVx3W0LVxDVwVVzpVzgW66W4cW5OV+5W0z");
+  dec("W4fW67VzTV-hVx0W21VwKVzrVzrVuHW5wW5PW1kW63V-gW4XW09W1YW2mW4-VwfW4aV-JVvDVyhVyRW2OVz8W0FVw-Vz7V-eVxNW4kW9wTtDZh0WONW+UWY9VjXW9SWGDXKpW4fVq6WRdW3uVvsVaDVnGV-UWHvW37W9kW2PW1+W8vWBVVxbV+-W0LVteW6kVo-W3kV+xV-YW3UV+OW21V+dVwPVu-W0xV+pW2YW6oW3YW10");
+  dec("VyrVyfVxmVxDV+yW0BW5FW09W5xW7mW1yW2xWA9W0AVvuVyTVxiVzNW2bVygW0MW29W11V+fV-xW8fVywVz3V+aV+FV+WV+IVy5W1jW1SW56VzAV+EV-PV-pW14V-4VwXVugW1pVzaW1wVyXW0LW1LW12W41W2zV-uW1DV+nW1oV-5VwdW3QV+3V+-W2YV-hW20W0OW7MW9MW63W4iW0YW4FW08W23V+1Vz1W46W2zVx9V-r");
+  dec("V+9VwkVx-W1PW5aW1yW42W19VwBV+uW2JV-3W0FVzSW2KVvOVzjV-bVw0W76W4QW24W77V-7W00W07W3LW1mW0VVwcW2GV+WVvOVvnVugVxzVyrVymVwDVztV+pVxDW3YW7PTlLZjZWMKX44WdIVlJWCsWLSXQbW3vVqUWNkV-uVyOVVKVjGVw-WN0W0bWERVx7W4aWBzWAwVz6W0dV-oVpGW8nVsMW4SW4GV+OV-yW03W4S");
+  dec("W0CVyFVx2W5mV-lW4xW62W72W1sVwyVwVVxBVwNVziW1+W3LW43W1uW2jWARVwLW9uV+XVvOV-mVwWV+NW0NVw3W0HW17W0jV-wV-OV-+W1KVxsVzVVzcW0RVziVzuW14W0jW3nV+7V+GW01V+cW16W0gVxmVqvVyZW5wW39V+oW4EW5SW2vW3dW3gW0qV-qW0uW1NVzyVx2W4OVytW1nW4AW2NV-CW2zW2YW5IW52W1CV-5");
+  dec("W1SV-8W0KV+iV+uW1HW2VVyPW0sV+gVwcV+JW2fW5-W3ZW1WV-gVrpVvWVy8VxxV+DVzIW2oVwkVzPW0iVzJW6HW1mW24W5uVycW0BW0mW4vV+DVzKVx4VyOV-lV+HVycVwFV+rV+rVymVxdV+ZW09VyuW37W2oTbaZjJWRyXCTWewVnyWDGWIUXNYW0zVv2WDxW4YV+3VbjVeAVuwWOSVw0WGJVlUW1cW3bWBGV-RW0AW10");
+  dec("VqzWAvVsDVv3W5RW0sV-PW0hW1XW0AVy9VyRW1TV-hW36WCzW5vVxyV-0VuVW1XVvsV++W0GW1lW3qW3AV+6WFAVyFW2TVwZVvbV+oVrEVzwW0uVvPV-yW1qW2BW1QV+4VzSV-+V+gVyCW0JW5BW2pW0gW1qV+2W1lVz7W0CW1XV-CW2iW13V-UVtSVwCWKHW35V+dW6JW4vW4LW3aW3CW1CVzCW1UW0eVzIVuvW1IVyzW2O");
+  dec("W7WW6QW0dW6bV+NW0nW0QV+EV+TV-OV+2V-kV-tV-hW0WW1lVz6W0vV+8VyRVzNW0AW09W5tVzfVxpVuTVxUVv+VvjV+PVz4W28VxUV+QW0HW0PW38W0DW1fW5fVz7W1HW1NW4QVwvVzEVwoVvWV-gW3tW20V-RW0AV-lV+lVxzV+XW18VyfW2YV-NTShZxyWGuXDfWlCVW+WVKWEqXL1VyvVrHWJRW7cVv1VcTVdAVxGWOl");
+  dec("VwiW9iVWsVy-W2HWB6W2gV-oVzKVuqWA0Vn8Vp1W2ZW32W23W03W0eV+hVw1W36Vy3VywW4IWFEW1gVuwV-KVtVW16VvRW13W3kW3TVzkW4DVx-WC7VzwV+mVvTVx-V-2VufVxVV-OVxsW0RW1gW3MW4JW0vW1ZW26W2uVyoW5fW7UW53W1QW53VzoW1VVw-V-1W0oV-fV-mV+1W0MVzwV+qWOjW3WV+KW36W4OW3GW2CW1y");
+  dec("W0aVywW0-W13VzJVuvV+tVyJW0QW80W6zW1qW4oV-GVylVx3VxHVxPV+TVz+V-eV-7V+sW2AW1qVzGW2dV-9V-AW08V-JV-VW1PV+6VtSV+JW0zVyRVzXW0-VyLW2IVwkV-fW1wW20W0cV-UW0FW5+VznW1uW0KW1fVyLVyTVumVusVxbW70W5jW44W6TW0aW0sV+9V+tW1ZVxQW1qW0KTOta2tW9AX9YWsHVQ-WePWGQXIf");
+  dec("VuOVlHWGiW7+VrSVdMVeQV+yWRoVzCW9DVKcVyvW8wWACW7OW0eVwtVtzW4PVngVbGW12W1zW5+VzgV-rVyFVx-W2SVx4Vx+W05W9SW0tV+UVxuVsmW0yVsyW3OW6AW4CV-DW4lVxkWAeW1AW20Vw9VzUW1qVv3VxoW18V+DW00W1DW3UW3OW2aW4IW8GW3vV-1W3LW5QW2AW38W4EV+wW2YVwlVzxV-RV-lV-xVzWVzvW2w");
+  dec("V+tWJGW30V+XV+3W2NW1XW2lW0nW07VwgW1ZW1BVzvVwWV-EVuLV-pW4lW4GV-9W2kV--VxaVvVVxHVwTV-FV-VV-aV+cVzsW1jW29V+3W1pW0kW0aW3hV-TV-fVyOW0IVs0V+kW2gW1RW2vW2NVyAW14VwgW0PW1ZW31V-UV-IV-AW64V+2W3MV-rW1DV-3VzSVwWVxRVu+W4jW5FW78W92W2jW1LV-FV-EW0dVxzW2sW17");
+  dec("T5iaBAWLbX9bWzgVFqWVhWFjXK2VrJVkIWHOWDKVyQVfgVdCVzGWZ6VxzWDBVIZVuVWDVW5VWAGW4LVwvVo7W4UVliVK9W2oV-0W7FW0MVyxVz1VxnW2wVz+Vz2VyRW7BW7HW11W1UVoJW6FVrdW41W4EW6rW0YV-GVxqW7XW9XW16VxYVvNW5FVs3VwTW3yV-XW0iW2TV-2W4iW2uW4HW2kW5KW1FV-6W0rV+QW0nW6bVz5");
+  dec("W27VwiW0WVzbVzjW3bVybVyYW0xVydWK6W2mVxQV+LW0CW1+W1cW2bW0wVwkW1yW0kVymVztV+RVtjV-BW0cW1VVziW5oVzeVyXVyfVzTV+wW0wW1CV+vV+JVyPW22W0iW0VW1EV-gW3AW4HW2BV-0VzhW2OVu8V+iW3SW4LW6TW3mVyhV-DVwuV-GW0zW2TVz4V-0W06W3SV+NW3JV+wW1RW0fVzRVz9W26VwYW19W4JW3a");
+  dec("W58W1SW2UV+FV+vV-pVznW2jW2pSwAaOBWlFX1-X2XV7aWUDWNtXEbVirVndWGiWEpVwDVjSVeiV+RWbNVvYWGAVRwVuTW8pV-9WExW5YVv1VpmW4rVoPVOPW4VVziW91W2BVwtVwIV-GW41V+eV-QVwsW8HW6+V-lW3dVp7W81VqGW5KW30W50W1LV-NVxKW45WBFW0FVxsVvcW2aVtkVtoW3iV+JW09W3OVxZW5fW2kW2V");
+  dec("W4KW6qV-FW0FVzNW0RV+MW8SV+zW3-VvHW3iVwyV+4W4ZVwtVyjV-HVzWWKmW0mVxYV-1W1BW40W1OW0nW1tVwfW3jW0PVxTW1zVywVvxV-QW1PW0gW04W6zV+sVxJW0hV-3W0PW26W1pV+8V+cVwiW2vV+WW2SW1JV+ZW32W4fW3pV+kW0kW8iVxhV+-W2bW4BW49W2RVw+VzsVy6V+7W1WW2-Vy0V-mW1IW28V-QW2QV+t");
+  dec("V-aV-7V+EV-pW3LVxfW00W3yV++W0cW0VW3KW0mV+WW1nV-sW14W32SYbam9XDKWsbX6aUw7WROWWBX2mVfiVkhWJIWBRVtpVqIVjtW1cWXWVyuWL1VV2VskW71VuFWIoW2UVuyVxIW2OVr7VNyW5LV+VWBdW2cVqDVxMW41W1IVxHW00V-bW60W4iV-XW34VpAWB3VsMW9dV+UW1-W0pW0VVv7W59W7WVzZVzPVxmW0nVwO");
+  dec("VvAW4-Vx9V-BW7rVz+W57W2HW27W5CW44V+EW2jVxpW3GV+fW5zV+DW3FVuoW76VwIV+GW18V+gVxeW1nV+iWLLW0JVyOW1YW0fW2VW36W0LW06VxjW6qV-jVwdW16VyWVz6V+YW38V-3W1UW6oW00VvzW1+V+WW2FW06W0yW0QW1NVvcW3vVzKW2gW0dV-3V-2W1dW23W13V-LW5hVwAW0HW1pW0lW28VzhVysV+QVzFVyV");
+  dec("W1HW3HVwjW08W1iW2tW0+W1nW0xV+1V-KVzyW1NVy7VxmW0UW2rV-QV+zW1GW1RW0gV+pW2HW0JVzfW4LRzQb6MXdfWbTXB1Uf0WJVWfXWsIVeSVoEWIkW9fVrMVzhVppW2cWTTVvvWLfVMEVnWW6dVnVWNKVyeVuqW0BW32VqCVA8W4lV+MWEPW0gVm8VxMWBLVzMVuzW1lV-HW7+W3hV+yW2FVpcWBiVsiWD3VzXV-4W2u");
+  dec("V-hVtvW3ZW8PVxyVxkV+qV-IVyPVzYW3LVwEVzGW94V-TW2KV-yW1-W5ZW3pV+UV-dVxEW4sVzZW2WW0nW3LVuMW61VwQV-5W0mW19Vz0W3xVzGWUqW1cVyVW28V+9W18W4OVz-Vy-VyjW6tW0RVy7V-VVyfV-KV+jW5jV-QV-4WAuW0hVxPW26V-ZW3MV+lW0zW1ZW1HVv7W4XV-pW28V+fV-3VyEVznW0BW1GV+kW5HVsA");
+  dec("W0VW2HV+gW1dVycV+aV-GV+OVzsW29W38VxvV-7V-CW3xW1LW00W28V+mV-kVz-W0WVwpVuRW0jW2iV--Vz+W1VV+gV-dV+sW18W0vV+OW4jRE4bMWYGjWDvX5iUPOWFlWuVWYcVfbW2lW8zW9oVoTWB9VqkW7ZWPJVg7WQ3VI-VjwW3DVnpWSYVruVtjW4gWBxVlvUvfW6XW1GWC7W12Vk8VxHWFlVu+VwoV+hVu+W40W3U");
+  dec("V+PW2aVolW8tVsUWFhVz8V-jW6jVxOVtJW3sWHPVxuVygV-1V+NW1UV-0W0-VvUV+VW7JVzVV+hV-4W4nW0JW4BV-MVycVxqW54VyzW0EW4PW4fVw7W4dVtHW1WW0sW27V-eW1xW1BWW7W26VxQW13VzgV-9W4fVyFVylVy+W6vVzjW0BV-8VypW1kW0zW3yW0eW1qWH-W1SW01W38W1DW2vV-UW0mV+sW1LVw5W39W1DW2n");
+  dec("Vy1V-xVyrVxbVzpW0GW0fW2-VpdW0rW3IV-6W15V-7V+bV-XW0dV+gV-mW62VxAW1KVzlW4cW0gV-CV-eV-sV-QV-vVyiW1lVmUV-qW07VzOVykV-kVyGW0BV+dV-nW53VyyW35QVubVcZ1-VwwWqUUSbWOgW+eWCQVgNWYKVwHW3KW0YWKGVodWDbWN2VI7WXKVIsVb+WAvVqVWX8VjYVw9W3NWKZVuZUoVW3bVu2W9UW5F");
+  dec("ViTV+PWFCVmvW11W1qVjcVwLWBxW4dVzfVpRW7ZVrmWIuVtsW69WCEVuFVoHVtoWLiVwkV+PW61VujW4bV+CV+wVtDW2oW8bVvwV+0VxMW65V-zW8tVxhVpaVvrW9lVzSV-tW3LW8VVxIW4eVqRW2lW17W0uW3XW66W46WQlW4fVzeVzAVw1W1AW38V-VVz-VyaW5cVxKW2MVz6VyZW1JW2-W4gVyzW3WWFuW1CW1NW6rW1l");
+  dec("V+wW1xV-fVwyW32VuwW2+W29W2pVxaW2YVzJV+qVz9Vy1W1OW3xVojV-4W0EV-RW3uW1nVznV+eW1TV+BVyNW7bVxNW2mVzaW4NW06V-iV+wV+zV+MW0OVzqW37VjZW0oW2VVwfVwrV-qVzRW0hV-oVzqW81V+FW1xQjNbVvZ9VW4cWa0V4uWtEWaBW8sVipWmuVeTVWBWUOW43VttWKkWBNVQ4WYMVNgVbdWelVn6WZtVgb");
+  dec("VsoWBXVyAW7EVZ2VnRVd7W9MW7rViXW5oW9wVrZV+xWIXVfOVplWLtW61VyWVnEW2wVxeWI9VnVWFHW4YVvFVszVo5W5-W26W6LW2oV--W4lVvLW2BVp-W74W6FVv9W4zVyFVrIW0GWBwVnKVkWV-mV--W4WW1BVyZWCzVwCW6dVroW7AVxEV+UW1VWF3W4sWE8W3vVyuVyMV-8VxIW5aW3oVxDVwpW3EV-1W3FVvvVurW6L");
+  dec("W35W3qW0XW1oWCMW4JW4iW1qW3CW0-VyWW1CVwuW6LVtwW3WW1ZV-dVyEW39W0bVzcV-7V+EVtjW2YVwpVxZVyoW4NW0bW3eW1wVySV-sV+FVyhW6AVyLW1cV-zW3oV-MW2aVzSV+BVycVz8W1GW4NVlkW0oW3bVxcVz1VzvV+bV-fW2EVyzW5QW0GW0lRAmbILYMKWEUWXyVLiXiFWEoW5oVkOWQxVcKVXFWecVmFW1WWP6");
+  dec("WDzW2sWLmUuxVjJWvVVk6Wa1VdrVvJW39VUqWEuVj4Vb5Vh8W0iWGVVnmW9UW25VokW8UWGJVipVvCWG+VttWByVfaV+1V-hWCIVmkWMgW45VtDWANVbDVtrWAcWBHVtVW4jW2mVtTV+gVsQWCmW44VwxW39VykVg-VzpWGbVmIVthV+WW3AW6YW1rV+uWBAVyUW2NVtxW7BVp+W42W2UW4SWAVWNlVxJVpMW69Vw1VyYW2l");
+  dec("W5uW0fVtFW4cV-SW1dVuRVzUW6hVzrW2BWEKVzuW7IW7mW6nVzgW4QW1NVzjVyxVv-W8BVtlW6nV+IVypW0lW4TVxTW2AVzgV+tVrnW0sVv5V-RW1XW0kW4sV-lW1VV+RVyuW0oVycW6CVxCV-aW0dW3JVzBW1gW18VxcW31V+fVySW7QVnEVy-V-5W2XVwOVzrW0uW0FW2cVxyW3GW0GW1gRKJbGNXshWT9WgLVUPY9hVry");
+  dec("W49Vn0V-IVmYVnGWi0VgtWFQWSFWLvWWQW5NUa0W00Wy9Vi2WUfVfuVu+ViuVRXWG6VesVUCVveVo1WPAVseWCbVu4VqsWRMV+sVuxW8cW1wVlTWNvVdBVwnW0lW90VscWS-V-CVopWKMVR8VpnWJsW7GV+XVthV-5VtqVxOVwRWDJVwPV--W63VwaVsCVs5W2-VzzW2NVnAWHlWBmW85W1DW9gVyEV+EVuAW6qVqaW3FW6l");
+  dec("VoZWJDWOIVknVsOW5xVuPVvBVxtW8IW3kVs4W3kW0eV+FVuoW4zW0yVzYW0yWFmW1KW8BW3TW4sW5+VviW3VW2-Vx9Vu6W5lVv7W7ZVyYW0mW5UW0UVy9W1FVzcVxYW46VxmVqzWAgW15VwGWCeW0YV+WVzFV-AV-qVxQW4EVwyV-4W2+V+fVz+W4DVwoV+dW2-W39VthW2xVoWVwWV-uW1aVzGVxUW1TW1oV-pV-5W2RW11");
+  dec("W2zRPMbFSXMjWaYWuvVdDYVzVieVtbVjOVXjW0PW6IWTRVlzWQ4WTnWY8WnRVvpUXMWIKWpFVjZWKIVd-VpZVU3VjNW9mVhLVaYW8SVhaWT6VogWCJVrwV+1WawVhiW8QWPzVmyVi6WKzVpwV-2V+AW6RVykWMUVtMVpbWExVV8VvsWLFVxXWBHVkIV+LVrFVsbVzaWE6VwJW8BW78Vo8WCQVicVosWDnW45VjoW6TWEiWGV");
+  dec("V-AWBFVwJV+4VwAV+AVqcW3QW6aVlVWHwWD-VjCVwJW0uW72VonVsjW7-W1OVpvW3EW24VyrVuBW6VW2MV+lW9TV-VW9ZWHAVwUV+WWCMVwyW3oW5yV+hVs3W3zVwiW4-Vv6W30WAUV+HW2sVzNVxtVt1W8DVziVuiWE8W0iVsPV-NW6mVv5V+DW1sV-BVzoV-kVyLW22W4UVyTVxNW46VwkW1QW1SV-DV+wVziVlxV-HW5T");
+  dec("VwFW22VwUW3MW1bW2PV-4V-+W2FW3PR7abQaX4KWWZX7CVRIYbyVrZVjYVhUVEXWUgWUJW0aVlAWc8WXdWgFWhhVp9UckWXzWhMVhRWEWVk+VrDVTgW2BVwqVRSVtOWMIVjHWXnVklWH2VxsVz8WPDVZuWKKWRfVW3VtCW5TV+2V+5VzpWDbW0rW8CVsJW2CV-lVcKWCJWBdVlFWJhVmmVzKVlHVsVVvTW5aVwfWAdW23Vpc");
+  dec("WLgVcRVl1WH+VxNVqjVqwWFtWDwW3KWD0VzsW3OVyJVreVx6WDZVzLVtwW77VxQVsnW5wVtgWDSVyKVxQW3tW5IVwUV-BVzOVwVW21W9lW0ZV-SWClVubWBwWEzVqZW1IWA2W1hVusW2LVyLVrFW2yV-hW7ZV+-W4kW6mVwSW3ZVvVVowVwIW3IW8FW0RW3AVtlW5LVuyW65V+PW3CVupW06W3VV+qVxVV-dW41VzWV+jW3S");
+  dec("VyJW1tW4FVywW2LVz9VqcW8xW2mVwyW3kW1uV+wW1eW5oW0lV+uV-zW67QvHbYqX1BV-ZXNrV1jYRHWIYVicVdXV4DWu8X0MVXAVnMWfKWNRWhNWcyVzeU-CWTjWTMVhUWA0VkZVqwViyWFQVcwV6OWGkWQlVtNWPhVdWW86W34VymW7LVjpWFDWHbVaSW3tVsNW7-V+aV+MWDmV-kV+-VyGW4bVkMVsaWSmVzxVhdWIdVvb");
+  dec("V+2VsWVz7VzFW2tW2dWEHV+xW0lWADVkIVouWAWVqlW3RVjkW7yW5TWC+WBvV-lW1PVzVVpxW0MWBdVvdW6wVwhVngW2kW9+VqUW42W0eW1TW02W3eVzWV+OVzmV+nW1IW5hVwLW0CW2PV-wW5YWBjVxNW4FVuXWB2W1vV+1VwYV-8W08VzdW4tW2rW5zW0XVxAW3wVxKVtMW15VxgWFnW16Vv4VvUW98W0+V-2W0sW2YVuz");
+  dec("W2-W0RW3lV-tV+hW2cW0LV-lW1SW1SW2FW38W0zW3sW15VrDW52W0jW6oVvgV+sV+rV+oW07W4zW0UV-AW5VQXJbjQWxPVdWXZoUmSXsvWqYVlVVc0VFyW-QXVTU+BVx4WaFWCsWaGWHeWFEVjZW6DW03VoPWHMVnSVltVyoWNhVRMUvOWmrWOpVtGWamVmrW8nW1BW20V+6V+4V-zVs8VyxWKzVqVW2KW0fW3KWAxVybVzG");
+  dec("V+BW0kVheW6SWUWVf8VqaW6iVzUV-NW0DVwKVv-W8cW5uW9KVwIWA2VyUV+sV+hVslVjfWBiVdsW4NW1DWByW83W3HVuVW2GVrvWA9W7EVxkW3oVqsVn2W7zW1KW3KV-VVyEW62W3fVypVyIVzTV-YW4iVwiW56VyVW5NVuXWBSVuEW48WCTW5gVpAW9HW69VtiW0JVxJVxhV+XW65W3SW2zW11VzLV+PVulVyDW0sVz5WEd");
+  dec("W1hVybV-vVwHW7BVzuV-zV-lVypV-7VyPV-nV-gW0UW2NW10W5HVzXW2SV-8V+UW63Vs-W8qVxBVuWV-BW7nV+rW0AW2nVyQW1lW37V+nW1cVyiQNvbk-WXhVbMXFyUy6X0+X2YVzMVRAV+fWYqXh3UvPVyFWT-W9IWf9Vj2WZhWckVX-VmIVx7WBxVw0VjVVrDWc5VdIV9UWqtW5+VkTWmjVntWAmVzsVxzWBQV+BVhAVOx");
+  dec("WTZWTRVywW4SVt0W25W6mVqHVybW5sVy0Ve1W9IWAsVk9W5gVzQW8MVzIVy7V+9VyhWEHV-bW0zVuZWC-W0dWCMW8WVgYVpYV-vVcKWBeV+RW7WW2MW1iVulW07Vt8W80W8bW0EV-QVsRVxZVvDV+AWB8VsWW06W7zW0ZV-KVysW3AV+gW0jVuQW1iW3gW6PVonW6WVoWV-RW5qVwqW3SW4JW66VunW1nVu8W6GV-NW21W2o");
+  dec("W3KW1BV+5W0JVzuVxnVwgW9KW7tW0nWABV+4Vv5W9JVwfW1wW07V+pW06Vy3W2YV+CV+PW2LW2kW3OV+nW71V+PVz3WA3VtWWAdV+YW4LW77W0JW3vVx8V-1W19V+hW1OW1IW3iW22Q0pbwCWYsVlZWuJVHEVweX9MWFkVdTWT2W2zXTYVOlVvpWRwWCkWP1VbEWbMXOvV4eVp+VyjW1VW0mVc2W23Wc1Vv6VY5WRbVgnVkw");
+  dec("WY3Vy7WHmW0wW6BVweV+MVbsVCBWYeWZ2VseW78VmJW0PV+DVw8W69VyEW55VezW2aV+1VwkWF9V+VW79VqBVvKW4lV-BW9+W4bVszV+cW7XW2WWGYW2MW0GVs3VtVVp3W7VVyJW3bW5fVz8Vz7W2WVq6WDOV+EW38W0CVwjVxKVuTW4DWBCVqcVvWW5QW3bV-BVxrW3-VylW1IV+nV-QV-EW5sV+SV+LVrEW4DVltVqgWG4");
+  dec("VyAWAlVr7V+pVxUW2IW00W24VzrV-jW1wW2wVwXW3mW0SVtkWBMW4mW29W64VrXVxuW3xW1JW4oVvcVxhW1mVwQW35Vx4W0EW0MW1OV-vVu+W92V+LV-NW2QV-cW4yV-yW7zWCLVu+W6JVxVV-nW35Vw2W0vW2SV+xW3yPG4cPyX5QW3aWlfVaAUoHWv8WbhVmqWQHVvdX8VW8+VmLWUyWHhW1wV-iWRUXy1VE+VotW7fW2r");
+  dec("VqpVmwWMeWRaVusVuPW1DVTvVkbWKQW72WHUW3YW4lVjjWAHVa0VNHWI7WPzW4zWEUVqxV+6W16W0dVtNW2uW9kVnXVyIVxRVtoWLfVkqWDNVz8Vz2W1xW2mW6aW7rVuVV-ZW3IVs-WFhVo0WEqW0DVs-VuMW5ZVzNW2SW3VVyUVuwW1gVumWBkV+vW2FVwnW4IVpRW89W5kW5EVzbVpuVwpW7pV+eVx4W34V-XV+vW2jW1E");
+  dec("W43W0MW57VvOVxHW6iVngVsSW4sVvZW7dV-zVzrVzgVzJV+fW2RVynV+bW1YW6qVrvW4mV+aVxXW70V-5W6KV-eVnyW4kVyEW2OW1YVyTW13W0VVyCW18Vz6W0IW1DW0uW1CVyPW3dW1IW25Vy0W8oV-TW18V-5W6CW3GW5vV-bW0sV+FV+nV-kW0hV-2W44PWvcYsWvnWMXWJQVwdUPqW4cW--VM8WaxW2cWuPWI2VIfWi2");
+  dec("WHQWQaWQnW5NXwEW54VtIV+pW8xVu+VxVV+UVxmVvqW3TVv9VU5WHfW3XWCjWM8W12VvqWDsWN7Vn0VfWVwnW6OW1EWMOVnkV+FW1dVzAVuoW5hVtAW2XVnVW6KV-QWHpVlxW5oW1wW2DW1rW4cV+zWAFVwIV-YW4sViSWA4VkEW3qWDVVwCVzaW02V+FVwwW4NVzsVueW48W0-W2kW1CW0vVx+W9UVfWW49W8XW1HVzSVzX");
+  dec("V-bW8oW4jVyFW3PW1uW0DVzXV--WAWW1NVyGVtgW2bV-9V+tV-CVvaVwyV-eW3qW1dVzgV-tW0SW1YV-SW2PW0xW21V-8W6eW02V-VV+NW3zW54V+2VseW38VyfW1NW64V-YW03W0cW1ZV-nV+oW2KW1qW0nW2ZVzmVzPW1dV-1W1jWDSVv9W4kW0aVz4W4NW3rW1lW38W0QW2RVzrV+vW1DW1vQ2lcIdWC1WWoVuPWPzUib");
+  dec("VE9XKHVJoWYAWL5We3W1zUwiWtoWSIWQ0WZ+VqqXmRWXRW7oVnJWHiW02VmPVzqVnLVxuWFzVwrVg1WQ2W3lWFvWLrVoZW3IWM8W6cVyHVXSVl1Vy3VpmWEHVzRVwzV-2VvXW3LW0+VgjWGdVgIWCAW3GW7HVn-WFhVr6WCNW4iW7LW1BW3-VvtW3NW4lVxNW7lW2bW1fW9MVuSW2jW64VvnV+6W56V+DV-AW2tW13VunW0E");
+  dec("WBHVviW6iVbWW6PW2yW2tVyPW0eVz-W1jW7JVwSW3cW1VVvkV+TW3VW5XW2YV+LVuEV-6Vt8W7FW5yVy-V-WW0fVzWW2LW0dV-5V+gV--V-2V-4V-DW6CVu4W14V-pVymVvgWBTW30Vu6Vz7W22VzCW1FW23V+wVv6W2vV-sVzZV-OW2tV-8W1WW23Vz5V-FV-UW05V+YW7RVyiW2NVwyVzLW1PVyHW0cW2GW0WW3bVyRV+O");
+  dec("V+ZW1OQXVc5rVfVWrbVpWWGMV6+V7zXOZVShWDzWbjWRDVstUzqWvPWTUWHAWpvVgUXP7WhtW7DVjrWFkW3hVjOW0oVzsVvqWOaW0SVuDWCUWERWJmWNKVqvW1dWLcVoqWIGVX9VdSW3jW2mV+IW2-VvzVypVvEV-YV+kVf0WHsVl8W2KVzPW0-VyBWEOVmZWEdW4wW99W5VV+iW48W57VsQWC6V+dWE2VybW1vVsUW3iVwL");
+  dec("W1AV-bW2-VzfW3vV-HW0-V+xVtqWDvVpqW9ZVmQW6IV+VW1yVwoW1dVwAW0JW6-Vy1W3kV-EVwFVxOW63W0hVzVW8CVsrVxEVn2WGMW16Vz0V+6W4xVyOV-7W83V-WVznV+vV-YW30VxeW8JVvZW24W2-VxyVyGW4qW0-Vz3V-sVwPW1BV+SW4IVy1VtoW5fV-fV+1V-bW2TW0SW0uW5JW3-VzlW0SW4uW2GW1cW2FW67VvP");
+  dec("W2+VzmVxtW0fV-tW2PV-UW0LV-bVzHW1SQdrcQTVZiXK4V-BVoqVZ3VjRXL9VamW12WkOWQPViHVKhWvhWQgWDFWxBViEWu8WmwW2-Vj9W7TW1LVkEVxWWElVmzWOGWFcVwmW4fWTfWK-WPkVy4V-tWNuVbeWTAVrnVWIWAQWDtVsYVzqVwFV+7VyhVxHW0bVpWW5gVz2VteVshVysVyCWA2Vp6WEpW6NW4+W2FV-3V-gWBF");
+  dec("VmUWMjVvvW7XW14Vw3VuTW8WVsCWC2W3vW0IVwCW3QVwPVz4W6yVsrW7EVr2WA6W0eV-8W0EV-lW3eV+dVzKW21W62VzwW6lW3DVzuVvbW5GV+TVvyWChVnQVxnVnrWBwV-GVv0VwWW5XVy8VwpW7oVyqV-HV+vVzRW4zVv+W2PV+XW2RW3rVzTW21V-UVxyW3qVyPVxyV-GW13W1fVx-Vx3W5rW0MW17VzlV+pVzfW0gW3T");
+  dec("W7JVvfW1vW6FW0MW4TW6cW8zVvfW5rV-5V-NV+QW53V+zVy1W3CW1YVz7W0iQBico-VnxXndWHFV9HVwkWx7X43Vp0VggWoTWcxVVZVh7Wo8WLRWAjWXMVpoWT2WcwV+sVglVwpW0aVytVosWUrVYSW9rWVSVvHVsFWZiWCMWJdVvSW4MWE1VhxWPgW8cVLHWBEWMzVtVVz9VvPVvWW2TVpiW3lVzdVyzW5tVnHVaZW3tW0X");
+  dec("V-9VyZWAKW81W3wW3OW16Vz0W7BVpKWP5VunVt7W82VyTVtoW27VwXW4SVzKV-3VwiW0sW0GV-VW1mV+GVxBVwVW7BWDsW3DV-UV+qW8MVrAV+VW5mW5FW0JW9pW3ZVzcV+cW6AW1jVyuWAYVlNW4qVurW2pW1bVyqVzrW0VVztVyOW3KVyuVzhV-UVzqW2UVzwV-GW3ZW23VytW6QV+gW1LVpsW6UVx-V+VVx+W5bVzsW0a");
+  dec("VzOVzyW0cW0LV+GW1LV++W3TV+iW36VvTW1eW1yV-BW3HV+ZWAbW2YV-gV+qV-pW0FW5-W0IV-KV-6W2QVzTW18Q5Ycm9VhMY0pWMdV1IW4bXgIX9pVlwVyCWeZWlgV+MVciWbxWFvWT7VmTW60W9RVt0WJbV-KVuvW22WAfVijWn3VYsVwpWRSVdvVydWPHW1UW4-VzEV-MW2HWFgW7uWQ+V+ZW5VWDdW4PVyOV+CVxxW7D");
+  dec("VptW2xW14VkJWDNVyOVSDW6-WFHVo0WCCW2bW93W5nV+4W90W17V-CW0SW0sW9ZVakVoCW0EVy+VyOW3fW0GVskW5nVzxW16W2iVtTVz3W2yVt2W9mW08W7-WBxW8iVnvVzUVrFV+RW6DW8qVwsW23W2NVvwW1+W2KW1WW2QW0CVw9VyWW6zW78W6aVu+W2xVz6W5JVwvW2lVySVzsW10V+bV-vV+mW4pW2AW2tVygW7VVpp");
+  dec("W4MVpmW00VuZW2VW5+W3RW3YV-+W0GV+jW11W0AV+3V-GW2KW0YW08VvZW0sW3oVyaW5WVzgVxoW25W1hV+zVz9Vz3W0sW1HV+LW4yVzQW0XV-QW3UQBFcLdUp7YO4W2PVXhVwfXc6XN-VWoW3YWdZXD6W9+V5UWoWWCMWgsVtxWOLWPCVk9WKFVuVW5NW9OVzXVwnWDcVbLVXQWFhVX3WN5WA+W99W6rVtHWAqVyMWUCVhD");
+  dec("W8fWJtVycW5rW9WVr1W1aW46V+jVxzVoFVzmVzLW6QWJ2VizW6BW6WVyoW8dW6aWAoW8HVreWHjVwmW3VWBoVkFWL9VrKVUeW6mV-wVmDWEwVwvVwOVy+Vx7W5FW0LVwlW2kW4HVuxW7KW5pVtGVuuW9DVw0VsQVxVW2nVyYW8YVwlW2TW2IVx-W2cVvYW0-W7oVtHW8WVsPV-HWFqW6VVrQV-lVz1V+cW1xW4JVwuV-HV+X");
+  dec("V-8VyJW3wW0LW4+V-8VyqW2AVvfW2dW0iWAcVthV+UW6-W5hW31VzUV+QV+nW1rW0BVzzV-0W0EW1dW0tVvlW2IW2FVv+W47VxdW6MW4CV+mVzzV-fW6TV+gV+qW1rW1vV-3V-aV-LW1XQ7ccEyUdaYxQWIdVNKWXNXc4XICVTsVtIWrfXZLWDsV0MWgMWGoWZUWIQWUhWetVvKVw1VlTWC1WGYVsPVvRVz+VilVVGVziVgi");
+  dec("WKbWJHWGmW9UVsGWFjW3RWCzVeQVe1W2+WE5WFGVv1W4iVsvW7tVy-VrNVwVVtrW96VsaWDzVxlWDfVygW3pW4wW2qWArW2-V-NW8YW03W2RWB+VtdWOMWANVcuW1YV+WVmIWDHVt2V+8VtVVwkW2wV+dVxkW0vVxEV-GVwwWFfVttVnlV+sW32VrZV+EVwmW1zW65VzwW3OW4ZVwRW5nVuiW4MW2HVtEW3zVqaVrTWBEW3v");
+  dec("VweW2dVxwW2sV-IW6VVxVVz-VzcW19V-QVzJW46V-2W4bVztW13VxbVyXVw6WAlW06VztWB0W2QV-sV-HVzMW1BW1KW4HV-TVznW1gW2oV-+V+tW2cW1KV+FW5tVzRW05W3NW3TW1fVwEW3YV-fVysW5WW1eVzjW14V-8W0BPvUcksVU9Z7kWQDVGRWauXtBWzLVf9VhMWhuXCwWR8V4PWiaWF-WaJWelWABWkYWBpVptVlm");
+  dec("W4NWDdVzcVjRW7VVwkVsYVgFVmEWA1WJ4WH9W5IVs7W7eWA4VzmV-KVaUVaSWKsWGpVoiW7wVj0W6dW1tVw4VyfVrDW2uVhYVxHW6YWDNVwvWCTW54W4aWEbW0oW5CW0NW5gW3FW8tW0TWCJWAIVuvVygVwTV+nV+5Vx7Vv9VwXV+IW2IW0hVyaV+wVwGW5lVzjWDmW04VpzVzwW3UVwqVrrV+qW7TW5QW37W2yV-+W0dW0f");
+  dec("W4IW39V+FVx4W4kVtTVo6W3OW49VyjVyPW0RW7aV+WW41VylVv0V-IV+zVyZVygW0YVzxW5TW0xVwfVwXW4-VoXW2-W1TVz+W5+W6NV+5VxPV-+V-WW0kW6dV-BV+4W13W3gV-xW1VV+WVzjW4BW3LVv+V-lV+vW8XW49V+TV-kW21Vy7W4oW0GV-NVzsW0lW0YPpTdG4W9TYU0WLJVXKWV0XjrWcwViyVbwWRrWiyWKjVSz");
+  dec("WjcW5IWZkWVTW0rWXPWMCVvcVoIW9FWAkW8DVfMWOLVzwW7pVwpVvsVzgWMVWBPW69VuhW5cWF6V+oW8HVtWVSPWA7WKOV-RV+UVpuWAEW5SVzGVu7VqLVzTVlTVsaVuoW7dVxNW4QW88W6UWCsVyhV+gW0VW2PW4zW5hW0kW3GVvhW5rW1fVpnW1XVsTV-zVsHV+SW16W50W1tVxrVxdVveW9wVvTW8QVyuV-cVy2W1nW0z");
+  dec("VyWW2fW7VW3UW4BW2BVugW1ZV+qW7yW5yVuaW2hW1pVyHVvxV-mV+GW1AVy-W0kW3CVywW1CV+GVt4V-eW0QV+WVyeV+GVzcW7LV+CVxWW0oW76Vv3W0wW2pV+iW1tW4FVxxV+yW1QV+sW2HW48V-TW0uW0lW3LW3UW21VxiW10W2vVzQV+HV+hW40W5RW2yV+eV++W0MV+hW4YVy5V+xW2oVzxW2ifpBUZ-VkpVtTW1XVx7");
+  dec("VyNW0bVr8W4xW0WW0jV+LV-YV-HW0EW0CW0sW0cV-ZVuUW0DV-MW0CW2mV+PW00V-pW03W00V-ZW11W0GW0PW09V-pW0CW0SV-EV-XV-fV-7W7SW0EV-xV-oW03V-xV++");
+  i = 0;
+  loop(NCOEF, M_DAT[i] *= 0.001; i += 1; );
+  loop(NTAU, M_DAT[i] *= 0.0001; i += 1; );
+  M_HDR[0] = dpos;
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// spherical harmonics and the model
+
+// real SH up to order nmax at unit vector (x, y, z) into M_Y; cos and sin of m phi ride on (x + i y)^m
+function sh_eval(x, y, z, nmax) local(m n pmm cm sm c2 p p1 p2 k)
+(
+  pmm = 0.28209479177387814;
+  cm = 1; sm = 0;
+  m = 0;
+  loop(nmax + 1,
+    m > 0 ? (
+      pmm *= M_PMM[m];
+      c2 = cm * x - sm * y; sm = cm * y + sm * x; cm = c2;
+    );
+    p1 = pmm; p2 = 0;
+    n = m;
+    loop(nmax - m + 1,
+      n === m ? p = pmm : (n === m + 1 ? p = M_C1[m] * z * pmm : p = M_PA[13 * n + m] * (z * p1 - M_PB[13 * n + m] * p2));
+      n > m ? ( p2 = p1; p1 = p; );
+      k = n * n + n;
+      m === 0 ? M_Y[k] = p : ( M_Y[k + m] = sq2 * p * cm; M_Y[k - m] = sq2 * p * sm; );
+      n += 1;
+    );
+    m += 1;
+  );
+);
+
+// left-ear delay (ms) for direction (x, y, z)
+function tau_dir(x, y, z) ( sh_eval(x, y, z, 6); mem_multiply_sum(M_DAT + NCOEF, M_Y, NTAU); );
+
+// left-ear band levels (dB) for direction (x, y, z) into dst, with Focus applied
+function band_dir(x, y, z, dst) local(b q a)
+(
+  sh_eval(x, y, z, 12);
+  b = 0;
+  loop(NB, M_BV[b] = mem_multiply_sum(M_DAT + M_BOFF[b], M_Y, M_BLEN[b]); b += 1; );
+  k_cur < 1 ? (
+    b = 0;
+    loop(NB, dst[b] = k_cur * M_BV[b]; b += 1; );
+    q = 0;
+    loop(3,
+      a = (1 - k_cur) * mem_multiply_sum(M_BSW + NB * q, M_BV, NB);
+      b = 0;
+      loop(NB, dst[b] += a * M_BS[NB * q + b]; b += 1; );
+      q += 1;
+    );
+  ) : memcpy(dst, M_BV, NB);
+);
+
+// FFT bin j reads the model at j srate / nfft times the head size
+function map_bins(s) local(j e pos lo)
+(
+  j = 0;
+  loop(nh + 1,
+    e = 21.4 * log10(1 + 0.00437 * j * srate / nfft * s);
+    pos = e <= 24 ? e - 2 : 22 + 2 * (e - 24);
+    pos = max(0, min(57, pos));
+    lo = min(floor(pos), 56);
+    M_BLO[j] = lo;
+    M_BW[j] = pos - lo;
+    j += 1;
+  );
+);
+
+// ISO 9613-1 air absorption (dB/m) at 20 degrees C, 50 % relative humidity, 101.325 kPa
+function air_alpha(f) local(T h frO frN)
+(
+  T = 293.15;
+  h = 50 * 10 ^ (-6.8346 * (273.16 / T) ^ 1.261 + 4.6151);
+  frO = 24 + 40400 * h * (0.02 + h) / (0.391 + h);
+  frN = 9 + 280 * h;
+  8.686 * f * f * (1.84 * 10 ^ -11 + 0.01275 * exp(-2239.1 / T) / (frO + f * f / frO) + 0.1068 * exp(-3352 / T) / (frN + f * f / frN));
+);
+
+// minimum-phase FIRs of channel c, both ears, into slot: band levels in M_HEL and M_HER, plus gains (dB) and air
+// absorption over ad metres. Real cepstrum; the two ears ride as the real and imaginary parts of one FFT.
+function design(c, slot, gdl, gdr, ad) local(j lo w vl vr ab sc zr zi wr wi ar ai br bi el er cl sl cr sr kl kr n t)
+(
+  j = 0;
+  loop(nh + 1,
+    lo = M_BLO[j]; w = M_BW[j];
+    ab = M_AIR[j] * ad;
+    vl = (M_HEL[lo] + w * (M_HEL[lo + 1] - M_HEL[lo]) + gdl - ab) * LN20;
+    vr = (M_HER[lo] + w * (M_HER[lo + 1] - M_HER[lo]) + gdr - ab) * LN20;
+    M_W[2 * j] = vl; M_W[2 * j + 1] = vr;
+    j > 0 && j < nh ? ( M_W[2 * (nfft - j)] = vl; M_W[2 * (nfft - j) + 1] = vr; );
+    j += 1;
+  );
+  fft_ipermute(M_W, nfft);
+  ifft(M_W, nfft);
+  sc = 1 / nfft;
+  M_W[0] *= sc; M_W[1] *= sc;
+  M_W[2 * nh] *= sc; M_W[2 * nh + 1] *= sc;
+  j = 1;
+  loop(nh - 1, M_W[2 * j] *= 2 * sc; M_W[2 * j + 1] *= 2 * sc; j += 1; );
+  memset(M_W + 2 * nh + 2, 0, 2 * nfft - 2 * nh - 2);
+  fft(M_W, nfft);
+  fft_permute(M_W, nfft);
+  M_W[0] = exp(M_W[0]); M_W[1] = exp(M_W[1]);
+  M_W[2 * nh] = exp(M_W[2 * nh]); M_W[2 * nh + 1] = exp(M_W[2 * nh + 1]);
+  j = 1;
+  loop(nh - 1,
+    zr = M_W[2 * j]; zi = M_W[2 * j + 1];
+    wr = M_W[2 * (nfft - j)]; wi = M_W[2 * (nfft - j) + 1];
+    ar = 0.5 * (zr + wr); ai = 0.5 * (zi - wi);
+    br = 0.5 * (zi + wi); bi = 0.5 * (wr - zr);
+    el = exp(ar); cl = el * cos(ai); sl = el * sin(ai);
+    er = exp(br); cr = er * cos(bi); sr = er * sin(bi);
+    M_W[2 * j] = cl - sr; M_W[2 * j + 1] = sl + cr;
+    M_W[2 * (nfft - j)] = cl + sr; M_W[2 * (nfft - j) + 1] = cr - sl;
+    j += 1;
+  );
+  fft_ipermute(M_W, nfft);
+  ifft(M_W, nfft);
+  kl = M_KER + (4 * c + slot) * KMAX;
+  kr = M_KER + (4 * c + 2 + slot) * KMAX;
+  n = 0;
+  loop(L,
+    t = n < L - TAPN ? sc : sc * (0.5 + 0.5 * cos($pi * (n - (L - TAPN) + 1) / (TAPN + 1)));
+    kl[L - 1 - n] = M_W[2 * n] * t;
+    kr[L - 1 - n] = M_W[2 * n + 1] * t;
+    n += 1;
+  );
+);
+
+// path from a source at distance d to an ear on a sphere of radius a; cg = cosine of the angle between the source
+// direction and the ear
+function ray_path(d, a, cg) local(g g0)
+(
+  g = acos(max(-1, min(1, cg)));
+  g0 = acos(a / d);
+  g <= g0 ? sqrt(d * d + a * a - 2 * a * d * cg) : sqrt(d * d - a * a) + a * (g - g0);
+);
+// the same for a far source, minus the distance
+function far_path(a, cg) local(g)
+(
+  g = acos(max(-1, min(1, cg)));
+  g < 0.5 * $pi ? -a * cg : a * (g - 0.5 * $pi);
+);
+
+// channel c at direction (ux, uy, uz) and distance cd: FIRs into slot and next ear delays
+function ear_design(c, ux, uy, uz, slot, gdb) local(px py pz vy n tl tr pl pr)
+(
+  px = cd * ux; py = cd * uy; pz = cd * uz;
+  vy = py - a_h; n = sqrt(px * px + vy * vy + pz * pz);
+  band_dir(px / n, vy / n, pz / n, M_HEL);
+  vy = py + a_h; n = sqrt(px * px + vy * vy + pz * pz);
+  band_dir(px / n, -vy / n, pz / n, M_HER);
+  tl = tau_dir(ux, uy, uz);
+  tr = tau_dir(ux, -uy, uz);
+  pl = ray_path(cd, a_h, uy);
+  pr = ray_path(cd, a_h, -uy);
+  M_DLY[6 * c + 2] = D0 + s_cur * (tl - tau_f) * 0.001 * srate + (pl - cd - far_path(a_h, uy)) / c_snd * srate;
+  M_DLY[6 * c + 5] = D0 + s_cur * (tr - tau_f) * 0.001 * srate + (pr - cd - far_path(a_h, -uy)) / c_snd * srate;
+  design(c, slot, gdb + 20 * log10(cd / pl), gdb + 20 * log10(cd / pr), cd);
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// room
+
+// head shadow of a reflection (Brown and Duda 1998): high-frequency gain for the angle whose cosine is cg,
+// scaled so its diffuse-field average is 0 dB, like the HRTF model
+function hs_alpha(cg) ( kappa * (1.05 + 0.95 * cos(1.2 * acos(max(-1, min(1, cg))))); );
+
+function set_head() local(w2 k2)
+(
+  a_h = a0 * s_cur;
+  w2 = 2 * c_snd / a_h;
+  k2 = 2 * srate;
+  hb = w2 / (w2 + k2);
+  ha = (w2 - k2) / (w2 + k2);
+);
+
+function room_setup(t) local(V S alo ahi mfp i ln g h rho b sum rc)
+(
+  t === 1 ? ( rx = 4.6; ry = 3.7; rz = 2.7; lx = 1.9; ly = 1.95; lz = 1.2; rt_lo = 0.3; rt_hi = 0.22; );
+  t === 2 ? ( rx = 7.2; ry = 5.4; rz = 3; lx = 3; ly = 2.85; lz = 1.2; rt_lo = 0.5; rt_hi = 0.36; );
+  t === 3 ? ( rx = 14.5; ry = 10.2; rz = 5; lx = 6; ly = 5.4; lz = 1.2; rt_lo = 0.95; rt_hi = 0.65; );
+  t === 4 ? ( rx = 32; ry = 21; rz = 13; lx = 12.5; ly = 11.2; lz = 1.2; rt_lo = 1.9; rt_hi = 1.25; );
+  memset(M_FDN, 0, 16 * FS);
+  memset(M_RB1, 0, 6 * RS);
+    z0 = 0; z1 = 0; z2 = 0; z3 = 0; z4 = 0; z5 = 0; z6 = 0; z7 = 0; z8 = 0; z9 = 0; z10 = 0; z11 = 0; z12 = 0; z13 = 0; z14 = 0; z15 = 0;
+  wl1 = wl2 = hl1 = w1p = 0;
+  s1h = s2h = s1l = s2l = 0;
+  fw = rw = 0;
+  t > 0 ? (
+    V = rx * ry * rz;
+    S = 2 * (rx * ry + rx * rz + ry * rz);
+    alo = min(0.95, 0.161 * V / (S * rt_lo));   // Sabine
+    ahi = min(0.95, 0.161 * V / (S * rt_hi));
+    R_lo = sqrt(1 - alo);
+    R_hi = sqrt(1 - ahi);
+    mfp = 4 * V / S / c_snd;                     // mean free path (s)
+    tpre = floor(mfp * srate + 0.5);
+    sum = 0;
+    i = 0;
+    loop(16,
+      ln = floor(mfp * srate * (1 + 1.96 * (i / 15) ^ 0.9)) | 1;
+      ln = min(ln, FS - 1);
+      g = 10 ^ (-3 * ln / (srate * rt_lo));
+      h = 10 ^ (-3 * ln / (srate * rt_hi));
+      rho = h / g;
+      b = (1 - rho) / (1 + rho);
+      M_FP[i] = ln;
+      M_FP[16 + i] = g * (1 - b);
+      M_FP[32 + i] = b;
+      sum += ln;
+      i += 1;
+    );
+    fl0 = M_FP[0]; fl1 = M_FP[1]; fl2 = M_FP[2]; fl3 = M_FP[3]; fl4 = M_FP[4]; fl5 = M_FP[5]; fl6 = M_FP[6]; fl7 = M_FP[7]; fl8 = M_FP[8]; fl9 = M_FP[9]; fl10 = M_FP[10]; fl11 = M_FP[11]; fl12 = M_FP[12]; fl13 = M_FP[13]; fl14 = M_FP[14]; fl15 = M_FP[15];
+    fa0 = M_FP[16]; fa1 = M_FP[17]; fa2 = M_FP[18]; fa3 = M_FP[19]; fa4 = M_FP[20]; fa5 = M_FP[21]; fa6 = M_FP[22]; fa7 = M_FP[23]; fa8 = M_FP[24]; fa9 = M_FP[25]; fa10 = M_FP[26]; fa11 = M_FP[27]; fa12 = M_FP[28]; fa13 = M_FP[29]; fa14 = M_FP[30]; fa15 = M_FP[31];
+    fd0 = M_FP[32]; fd1 = M_FP[33]; fd2 = M_FP[34]; fd3 = M_FP[35]; fd4 = M_FP[36]; fd5 = M_FP[37]; fd6 = M_FP[38]; fd7 = M_FP[39]; fd8 = M_FP[40]; fd9 = M_FP[41]; fd10 = M_FP[42]; fd11 = M_FP[43]; fd12 = M_FP[44]; fd13 = M_FP[45]; fd14 = M_FP[46]; fd15 = M_FP[47];
+    // late energy: the reverberant energy of a source with directivity 4 (critical distance rc), after twice the
+    // mean free path, relative to the direct sound at 1 m; the network's output energy per input energy
+    rc = 0.057 * sqrt(4 * V / rt_lo);
+    late_k = sqrt(exp(-13.8 * 2 * mfp / rt_lo) / (rc * rc) / (srate * rt_lo / (13.8 * sum / 16)));
+    ext_tail_size = ceil(srate * (1.5 * rt_lo + 0.3));
+  ) : (
+    late_k = 0;
+    ext_tail_size = 0;
+  );
+);
+
+function img_coord(o, k, s, ln) ( o === 1 ? (k === 0 ? -s : 2 * ln - s) : (k === 0 ? 2 * ln + s : s - 2 * ln); );
+function set_ax(ax, o, k)
+(
+  ax === 0 ? ix = img_coord(o, k, sx_g, rx) : (ax === 1 ? iy = img_coord(o, k, sy_g, ry) : iz = img_coord(o, k, sz_g, rz));
+);
+
+function refl_entry(p, Dn, gl, gh, bb, force)
+(
+  p[6] = bb;
+  force ? (
+    p[0] = Dn; p[2] = gl; p[4] = gh;
+    p[1] = p[3] = p[5] = 0;
+  ) : (
+    p[1] = (Dn - p[0]) * invU; p[3] = (gl - p[2]) * invU; p[5] = (gh - p[4]) * invU;
+  );
+  p[7] = Dn; p[8] = gl; p[9] = gh;
+);
+
+// the image source at (ix, iy, iz), order buffer bb, into the next entry pair
+function refl_set(bb, dc, kq, force) local(vx vy vz di wx wy wz g td tl tr al ar)
+(
+  vx = ix - lx; vy = iy - ly; vz = iz - lz;
+  di = sqrt(vx * vx + vy * vy + vz * vz);
+  wx = vx / di; wy = vy / di; wz = vz / di;
+  g = kq / di;
+  td = (di - dc) / c_snd * srate;
+  tl = tau_dir(wx, wy, wz);
+  tr = tau_dir(wx, -wy, wz);
+  al = hs_alpha(wy);
+  ar = hs_alpha(-wy);
+  bb === M_RB2 ? (                        // full band: the head shadow's level between its low and high gains
+    al = sqrt(0.5 * (1 + al * al)); ar = sqrt(0.5 * (1 + ar * ar));
+    refl_entry(rpw, D0 + td + s_cur * (tl - tau_f) * 0.001 * srate, g * al, 0, bb, force);
+    refl_entry(rpw + 10, D0 + td + s_cur * (tr - tau_f) * 0.001 * srate, g * ar, 0, bb, force);
+  ) : (
+    refl_entry(rpw, D0 + td + s_cur * (tl - tau_f) * 0.001 * srate, g, g * al, bb, force);
+    refl_entry(rpw + 10, D0 + td + s_cur * (tr - tau_f) * 0.001 * srate, g, g * ar, bb, force);
+  );
+  rpw += 20;
+);
+
+function refl_update(force) local(dx dy dz dc kq ax k j)
+(
+  sx_g = min(max(lx + cd * cux, 0.25), rx - 0.25);
+  sy_g = min(max(ly + cd * cuy, 0.25), ry - 0.25);
+  sz_g = min(max(lz + cd * cuz, 0.25), rz - 0.25);
+  dx = sx_g - lx; dy = sy_g - ly; dz = sz_g - lz;
+  dc = max(0.1, sqrt(dx * dx + dy * dy + dz * dz));
+  kq = rl_cur * kc_cur * (dc < cd ? dc / cd : 1);
+  rpw = M_RP;
+  ax = 0;
+  loop(3,
+    k = 0;
+    loop(2,
+      ix = sx_g; iy = sy_g; iz = sz_g; set_ax(ax, 1, k); refl_set(M_RB1, dc, kq, force);
+      ix = sx_g; iy = sy_g; iz = sz_g; set_ax(ax, 2, k); refl_set(M_RB2, dc, kq, force);
+      k += 1;
+    );
+    j = ax === 2 ? 0 : ax + 1;
+    k = 0;
+    loop(4,
+      ix = sx_g; iy = sy_g; iz = sz_g; set_ax(ax, 1, k & 1); set_ax(j, 1, k >= 2); refl_set(M_RB2, dc, kq, force);
+      k += 1;
+    );
+    ax += 1;
+  );
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// parameters and updates
+
+function targets() local(az el)
+(
+  az = -max(-180, min(180, az_s)) * $pi / 180;
+  el = max(-90, min(90, el_s)) * $pi / 180;
+  tux = cos(el) * cos(az); tuy = cos(el) * sin(az); tuz = sin(el);
+  tld = log(max(0.2, min(50, dist_s)));
+  tw = max(0, min(180, wid_s));
+  tk = max(0, min(100, foc_s)) / 100;
+  room_t = max(0, min(4, floor(room_s + 0.5)));
+  trl = 10 ^ (max(-24, min(12, rlev_s)) / 20);
+  tp = datt_s < 0.5 ? 1 : (datt_s < 1.5 ? 0.5 : 0);
+  ts = max(80, min(120, head_s)) / 100;
+  tog = 10 ^ (max(-24, min(12, out_s)) / 20);
+  slider_show(2 ^ 6, room_t > 0);
+);
+
+// moves the current direction toward the target along the great circle; 1 if it moved
+function smooth_dir() local(dt ox oy oz om w0 w1 n)
+(
+  dt = cux * tux + cuy * tuy + cuz * tuz;
+  dt > 0.9999995 ? (
+    (cux !== tux || cuy !== tuy || cuz !== tuz) ? ( cux = tux; cuy = tuy; cuz = tuz; 1; ) : 0;
+  ) : (
+    dt < -0.999 ? (
+      n = sqrt(cux * cux + cuy * cuy);
+      n > 0.01 ? ( ox = -cuy / n; oy = cux / n; oz = 0; ) : ( ox = 1; oy = 0; oz = 0; );
+      dt = cux * ox + cuy * oy + cuz * oz;
+    ) : (
+      ox = tux; oy = tuy; oz = tuz;
+    );
+    om = acos(max(-1, min(1, dt)));
+    w0 = sin((1 - smk) * om) / sin(om);
+    w1 = sin(smk * om) / sin(om);
+    cux = w0 * cux + w1 * ox; cuy = w0 * cuy + w1 * oy; cuz = w0 * cuz + w1 * oz;
+    n = 1 / sqrt(cux * cux + cuy * cuy + cuz * cuz);
+    cux *= n; cuy *= n; cuz *= n;
+    1;
+  );
+);
+
+function smooth_all() local(chg)
+(
+  chg = smooth_dir();
+  abs(tld - cld_cur) > 0.0002 ? ( cld_cur += (tld - cld_cur) * smk; chg = 1; ) : ( cld_cur !== tld ? ( cld_cur = tld; chg = 1; ); );
+  abs(tw - cw_cur) > 0.05 ? ( cw_cur += (tw - cw_cur) * smk; chg = 1; ) : ( cw_cur !== tw ? ( cw_cur = tw; chg = 1; ); );
+  abs(tk - k_cur) > 0.001 ? ( k_cur += (tk - k_cur) * smk; chg = 1; ) : ( k_cur !== tk ? ( k_cur = tk; chg = 1; ); );
+  abs(ts - s_cur) > 0.0005 ? ( s_cur += (ts - s_cur) * smk; chg = 1; ) : ( s_cur !== ts ? ( s_cur = ts; chg = 1; ); );
+  abs(tp - p_cur) > 0.001 ? ( p_cur += (tp - p_cur) * smk; chg = 1; ) : ( p_cur !== tp ? ( p_cur = tp; chg = 1; ); );
+  abs(trl - rl_cur) > 0.0005 * trl ? ( rl_cur += (trl - rl_cur) * smk; chg = 1; ) : ( rl_cur !== trl ? ( rl_cur = trl; chg = 1; ); );
+  chg;
+);
+
+// kernel pointers for the current slot cs (kc..) and the other slot (kn..)
+function set_kptr()
+(
+  kc00 = M_KER + cs * KMAX; kn00 = M_KER + (1 - cs) * KMAX;
+  kc01 = M_KER + (2 + cs) * KMAX; kn01 = M_KER + (3 - cs) * KMAX;
+  kc10 = M_KER + (4 + cs) * KMAX; kn10 = M_KER + (5 - cs) * KMAX;
+  kc11 = M_KER + (6 + cs) * KMAX; kn11 = M_KER + (7 - cs) * KMAX;
+);
+
+// FIRs into slot, next ear delays and reflections, from the current parameters
+function compute_all(slot, force) local(W ce ph cph sph gin gdb k)
+(
+  s_cur !== s_map ? ( map_bins(s_cur); s_map = s_cur; set_head(); );
+  cd = exp(cld_cur);
+  gdb = -20 * p_cur * log10(cd);
+  kc_cur = cd ^ (1 - p_cur);
+  W = cw_cur * $pi / 180;
+  W > 0 ? (
+    ce = sqrt(cux * cux + cuy * cuy);
+    ph = ce > 0.000001 ? asin(min(1, sin(0.5 * W) / ce)) : 0.5 * $pi;
+    cph = cos(ph); sph = sin(ph);
+    gin = 20 * log10(0.5 + 0.2071 * min(1, cw_cur / 90));
+    ear_design(0, cux * cph - cuy * sph, cux * sph + cuy * cph, cuz, slot, gdb + gin);
+    ear_design(1, cux * cph + cuy * sph, cuy * cph - cux * sph, cuz, slot, gdb + gin);
+  ) : (
+    ear_design(0, cux, cuy, cuz, slot, gdb - 20 * log10(2));
+    memcpy(M_KER + (4 + slot) * KMAX, M_KER + slot * KMAX, L);
+    memcpy(M_KER + (6 + slot) * KMAX, M_KER + (2 + slot) * KMAX, L);
+    M_DLY[8] = M_DLY[2];
+    M_DLY[11] = M_DLY[5];
+  );
+  k = 0;
+  loop(4, M_DLY[3 * k + 1] = (M_DLY[3 * k + 2] - M_DLY[3 * k]) * invU; k += 1; );
+  room_cur > 0 ? refl_update(force);
+  late_new = rl_cur * kc_cur * late_k;
+  late_inc = (late_new - late_cur) * invU;
+);
+
+// reflection parameters into variables, for the sample loop
+function refl_load()
+(
+  rD0 = M_RP[0]; rDi0 = M_RP[1]; rG0 = M_RP[2]; rGi0 = M_RP[3]; rH0 = M_RP[4]; rHi0 = M_RP[5];
+  rD1 = M_RP[10]; rDi1 = M_RP[11]; rG1 = M_RP[12]; rGi1 = M_RP[13]; rH1 = M_RP[14]; rHi1 = M_RP[15];
+  rD2 = M_RP[20]; rDi2 = M_RP[21]; rG2 = M_RP[22]; rGi2 = M_RP[23];
+  rD3 = M_RP[30]; rDi3 = M_RP[31]; rG3 = M_RP[32]; rGi3 = M_RP[33];
+  rD4 = M_RP[40]; rDi4 = M_RP[41]; rG4 = M_RP[42]; rGi4 = M_RP[43]; rH4 = M_RP[44]; rHi4 = M_RP[45];
+  rD5 = M_RP[50]; rDi5 = M_RP[51]; rG5 = M_RP[52]; rGi5 = M_RP[53]; rH5 = M_RP[54]; rHi5 = M_RP[55];
+  rD6 = M_RP[60]; rDi6 = M_RP[61]; rG6 = M_RP[62]; rGi6 = M_RP[63];
+  rD7 = M_RP[70]; rDi7 = M_RP[71]; rG7 = M_RP[72]; rGi7 = M_RP[73];
+  rD8 = M_RP[80]; rDi8 = M_RP[81]; rG8 = M_RP[82]; rGi8 = M_RP[83];
+  rD9 = M_RP[90]; rDi9 = M_RP[91]; rG9 = M_RP[92]; rGi9 = M_RP[93];
+  rD10 = M_RP[100]; rDi10 = M_RP[101]; rG10 = M_RP[102]; rGi10 = M_RP[103];
+  rD11 = M_RP[110]; rDi11 = M_RP[111]; rG11 = M_RP[112]; rGi11 = M_RP[113];
+  rD12 = M_RP[120]; rDi12 = M_RP[121]; rG12 = M_RP[122]; rGi12 = M_RP[123];
+  rD13 = M_RP[130]; rDi13 = M_RP[131]; rG13 = M_RP[132]; rGi13 = M_RP[133];
+  rD14 = M_RP[140]; rDi14 = M_RP[141]; rG14 = M_RP[142]; rGi14 = M_RP[143];
+  rD15 = M_RP[150]; rDi15 = M_RP[151]; rG15 = M_RP[152]; rGi15 = M_RP[153];
+  rD16 = M_RP[160]; rDi16 = M_RP[161]; rG16 = M_RP[162]; rGi16 = M_RP[163]; rH16 = M_RP[164]; rHi16 = M_RP[165];
+  rD17 = M_RP[170]; rDi17 = M_RP[171]; rG17 = M_RP[172]; rGi17 = M_RP[173]; rH17 = M_RP[174]; rHi17 = M_RP[175];
+  rD18 = M_RP[180]; rDi18 = M_RP[181]; rG18 = M_RP[182]; rGi18 = M_RP[183];
+  rD19 = M_RP[190]; rDi19 = M_RP[191]; rG19 = M_RP[192]; rGi19 = M_RP[193];
+  rD20 = M_RP[200]; rDi20 = M_RP[201]; rG20 = M_RP[202]; rGi20 = M_RP[203]; rH20 = M_RP[204]; rHi20 = M_RP[205];
+  rD21 = M_RP[210]; rDi21 = M_RP[211]; rG21 = M_RP[212]; rGi21 = M_RP[213]; rH21 = M_RP[214]; rHi21 = M_RP[215];
+  rD22 = M_RP[220]; rDi22 = M_RP[221]; rG22 = M_RP[222]; rGi22 = M_RP[223];
+  rD23 = M_RP[230]; rDi23 = M_RP[231]; rG23 = M_RP[232]; rGi23 = M_RP[233];
+  rD24 = M_RP[240]; rDi24 = M_RP[241]; rG24 = M_RP[242]; rGi24 = M_RP[243];
+  rD25 = M_RP[250]; rDi25 = M_RP[251]; rG25 = M_RP[252]; rGi25 = M_RP[253];
+  rD26 = M_RP[260]; rDi26 = M_RP[261]; rG26 = M_RP[262]; rGi26 = M_RP[263];
+  rD27 = M_RP[270]; rDi27 = M_RP[271]; rG27 = M_RP[272]; rGi27 = M_RP[273];
+  rD28 = M_RP[280]; rDi28 = M_RP[281]; rG28 = M_RP[282]; rGi28 = M_RP[283];
+  rD29 = M_RP[290]; rDi29 = M_RP[291]; rG29 = M_RP[292]; rGi29 = M_RP[293];
+  rD30 = M_RP[300]; rDi30 = M_RP[301]; rG30 = M_RP[302]; rGi30 = M_RP[303];
+  rD31 = M_RP[310]; rDi31 = M_RP[311]; rG31 = M_RP[312]; rGi31 = M_RP[313];
+  rD32 = M_RP[320]; rDi32 = M_RP[321]; rG32 = M_RP[322]; rGi32 = M_RP[323]; rH32 = M_RP[324]; rHi32 = M_RP[325];
+  rD33 = M_RP[330]; rDi33 = M_RP[331]; rG33 = M_RP[332]; rGi33 = M_RP[333]; rH33 = M_RP[334]; rHi33 = M_RP[335];
+  rD34 = M_RP[340]; rDi34 = M_RP[341]; rG34 = M_RP[342]; rGi34 = M_RP[343];
+  rD35 = M_RP[350]; rDi35 = M_RP[351]; rG35 = M_RP[352]; rGi35 = M_RP[353];
+  rD36 = M_RP[360]; rDi36 = M_RP[361]; rG36 = M_RP[362]; rGi36 = M_RP[363]; rH36 = M_RP[364]; rHi36 = M_RP[365];
+  rD37 = M_RP[370]; rDi37 = M_RP[371]; rG37 = M_RP[372]; rGi37 = M_RP[373]; rH37 = M_RP[374]; rHi37 = M_RP[375];
+  rD38 = M_RP[380]; rDi38 = M_RP[381]; rG38 = M_RP[382]; rGi38 = M_RP[383];
+  rD39 = M_RP[390]; rDi39 = M_RP[391]; rG39 = M_RP[392]; rGi39 = M_RP[393];
+  rD40 = M_RP[400]; rDi40 = M_RP[401]; rG40 = M_RP[402]; rGi40 = M_RP[403];
+  rD41 = M_RP[410]; rDi41 = M_RP[411]; rG41 = M_RP[412]; rGi41 = M_RP[413];
+  rD42 = M_RP[420]; rDi42 = M_RP[421]; rG42 = M_RP[422]; rGi42 = M_RP[423];
+  rD43 = M_RP[430]; rDi43 = M_RP[431]; rG43 = M_RP[432]; rGi43 = M_RP[433];
+  rD44 = M_RP[440]; rDi44 = M_RP[441]; rG44 = M_RP[442]; rGi44 = M_RP[443];
+  rD45 = M_RP[450]; rDi45 = M_RP[451]; rG45 = M_RP[452]; rGi45 = M_RP[453];
+  rD46 = M_RP[460]; rDi46 = M_RP[461]; rG46 = M_RP[462]; rGi46 = M_RP[463];
+  rD47 = M_RP[470]; rDi47 = M_RP[471]; rG47 = M_RP[472]; rGi47 = M_RP[473];
+);
+
+// at the start of every update period
+function update() local(chg k p)
+(
+  xf ? ( cs = 1 - cs; xf = 0; set_kptr(); );
+  k = 0;
+  loop(4, M_DLY[3 * k] = M_DLY[3 * k + 2]; M_DLY[3 * k + 1] = 0; k += 1; );
+  p = M_RP;
+  loop(48, p[0] = p[7]; p[2] = p[8]; p[4] = p[9]; p[1] = p[3] = p[5] = 0; p += 10; );
+  late_cur = late_new; late_inc = 0;
+  og_cur = og_new; og_new = tog; og_inc = (og_new - og_cur) * invU;
+  rfade = rf_new;
+  room_t !== room_cur ? (
+    rfade > 0 ? rf_new = 0 : ( room_setup(room_t); room_cur = room_t; force = 1; rf_new = room_cur > 0; );
+  ) : (
+    rf_new = room_cur > 0;
+  );
+  rfinc = (rf_new - rfade) * invU;
+  chg = smooth_all() || force;
+  mono && (cw_cur > 0 || tw > 0) ? (
+    memcpy(kc10, kc00, L); memcpy(kc11, kc01, L);
+    M_DLY[6] = M_DLY[8] = M_DLY[0];
+    M_DLY[9] = M_DLY[11] = M_DLY[3];
+    mono = 0;
+  );
+  chg ? (
+    compute_all(1 - cs, force);
+    xf = 1;
+  ) : (
+    !mono && cw_cur === 0 && tw === 0 ? ( mono = 1; e1_live = EM; );
+  );
+  rramp = chg;
+  refl_load();
+  force = 0;
+);
+
+// ear delay line buf read D samples back (D >= 8): 16-tap Kaiser-windowed sinc, phase rounded to 1/1024 sample
+function sread(buf, D) local(di ph)
+(
+  di = floor(D);
+  ph = floor((D - di) * SP + 0.5);
+  ph >= SP ? ( ph = 0; di += 1; );
+  mem_multiply_sum(M_SINC + 16 * ph, buf + ((ew - di - 8 + EM) & EMASK), 16);
+);
+
+function bessel_i0(x) local(s t k)
+(
+  s = t = 1;
+  k = 1;
+  loop(30, t *= sqr(x / (2 * k)); s += t; k += 1; );
+  s;
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// setup
+
+M_HDR[0] !== NCOEF + NTAU ? load_data();
+
+M_HDR[1] !== SP ? (
+  ib = bessel_i0(8);
+  p = 0;
+  loop(SP,
+    sum = 0;
+    q = 0;
+    loop(16,
+      x = 8 - q - p / SP;
+      v = abs(x) < 0.0000001 ? 1 : sin($pi * x) / ($pi * x);
+      v *= abs(x) < 8 ? bessel_i0(8 * sqrt(1 - sqr(x / 8))) / ib : 0;
+      M_SINC[16 * p + q] = v;
+      sum += v;
+      q += 1;
+    );
+    q = 0;
+    loop(16, M_SINC[16 * p + q] /= sum; q += 1; );
+    p += 1;
+  );
+  M_HDR[1] = SP;
+);
+
+m = 0;
+loop(13,
+  n = m + 2;
+  loop(11 - m,
+    M_PA[13 * n + m] = sqrt((4 * n * n - 1) / (n * n - m * m));
+    M_PB[13 * n + m] = sqrt(((n - 1) * (n - 1) - m * m) / (4 * (n - 1) * (n - 1) - 1));
+    n += 1;
+  );
+  M_C1[m] = sqrt(2 * m + 3);
+  m > 0 ? M_PMM[m] = sqrt((2 * m + 1) / (2 * m));
+  m += 1;
+);
+
+b = 0;
+off = 0;
+loop(NB,
+  n = b < 14 ? 6 : (b < 20 ? 8 : 12);
+  M_BOFF[b] = off;
+  M_BLEN[b] = (n + 1) * (n + 1);
+  off += M_BLEN[b];
+  M_BC[b] = b <= 22 ? 2 + b : 24 + 0.5 * (b - 22);
+  M_BWT[b] = b < 22 ? 1 : (b === 22 ? 0.75 : 0.5);
+  b += 1;
+);
+M_BWT[0] = 0.5; M_BWT[NB - 1] = 0.25;
+
+// Focus outline: cosines over the ERB scale, orthonormalized with the band widths as weights
+q = 0;
+loop(3,
+  b = 0;
+  loop(NB, M_BS[NB * q + b] = cos(q * $pi * (M_BC[b] - 2) / 39.5); b += 1; );
+  r = 0;
+  loop(q,
+    a = 0; b = 0;
+    loop(NB, a += M_BWT[b] * M_BS[NB * r + b] * M_BS[NB * q + b]; b += 1; );
+    b = 0;
+    loop(NB, M_BS[NB * q + b] -= a * M_BS[NB * r + b]; b += 1; );
+    r += 1;
+  );
+  a = 0; b = 0;
+  loop(NB, a += M_BWT[b] * sqr(M_BS[NB * q + b]); b += 1; );
+  a = 1 / sqrt(a);
+  b = 0;
+  loop(NB, M_BS[NB * q + b] *= a; M_BSW[NB * q + b] = M_BWT[b] * M_BS[NB * q + b]; b += 1; );
+  q += 1;
+);
+
+j = 0;
+loop(nh + 1, M_AIR[j] = air_alpha(j * srate / nfft); j += 1; );
+
+sum = 0;
+i = 0;
+loop(400, x = 1.05 + 0.95 * cos(1.2 * acos(-1 + (i + 0.5) / 200)); sum += x * x; i += 1; );
+kappa = 1 / sqrt(sum / 400);
+
+tau_f = tau_dir(1, 0, 0);
+cw = 1 - exp(-2 * $pi * 1500 / srate);   // wall absorption crossover
+
+// coherence of the late tail: side high-passed and mid raised below 500 Hz (2nd-order Butterworth)
+x = 2 * $pi * 500 / srate; v = sin(x) / sq2; t = 1 + v;
+hb0 = 0.5 * (1 + cos(x)) / t; hb1 = -2 * hb0; hb2 = hb0;
+lb0 = 0.5 * (1 - cos(x)) / t; lb1 = 2 * lb0; lb2 = lb0;
+la1 = ha1 = -2 * cos(x) / t; la2 = ha2 = (1 - v) / t;
+
+memset(M_HL, 0, 3 * 2 * HMS);
+memset(M_E, 0, 4 * 2 * EM);
+hw = ew = cnt = 0;
+
+targets();
+cux = tux; cuy = tuy; cuz = tuz;
+cld_cur = tld; cw_cur = tw; k_cur = tk; s_cur = ts; p_cur = tp; rl_cur = trl;
+og_cur = og_new = tog; og_inc = 0;
+s_map = -1;
+room_cur = room_t;
+room_setup(room_cur);
+rfade = rf_new = room_cur > 0; rfinc = 0;
+cs = 0; xf = 0;
+late_cur = 0;
+compute_all(0, 1);
+rramp = 0;
+refl_load();
+k = 0;
+loop(4, M_DLY[3 * k] = M_DLY[3 * k + 2]; M_DLY[3 * k + 1] = 0; k += 1; );
+late_cur = late_new; late_inc = 0;
+set_kptr();
+mono = cw_cur === 0;
+e1_live = 0;
+force = 0;
+
+pdc_bot_ch = 0;
+pdc_top_ch = 2;
+pdc_delay = D0;
+
+@slider
+targets();
+
+@sample
+xl = spl0;
+xr = spl1;
+cnt === 0 ? update();
+
+M_HL[hw] = M_HL[hw + HMS] = xl;
+M_HR[hw] = M_HR[hw + HMS] = xr;
+M_HM[hw] = M_HM[hw + HMS] = xl + xr;
+hs = hw + HMS - L + 1;
+xf ? wgt = (cnt + 1) * invU;
+
+mono ? (
+  y0 = mem_multiply_sum(kc00, M_HM + hs, L);
+  y1 = mem_multiply_sum(kc01, M_HM + hs, L);
+  xf ? (
+    y0 += (mem_multiply_sum(kn00, M_HM + hs, L) - y0) * wgt;
+    y1 += (mem_multiply_sum(kn01, M_HM + hs, L) - y1) * wgt;
+  );
+  e00[ew] = e00[ew + EM] = y0;
+  e01[ew] = e01[ew + EM] = y1;
+  e10[ew] = e10[ew + EM] = 0;
+  e11[ew] = e11[ew + EM] = 0;
+  outl = sread(e00, M_DLY[0] += M_DLY[1]);
+  outr = sread(e01, M_DLY[3] += M_DLY[4]);
+  M_DLY[6] += M_DLY[7];
+  M_DLY[9] += M_DLY[10];
+  e1_live > 0 ? (
+    e1_live -= 1;
+    outl += sread(e10, M_DLY[6]);
+    outr += sread(e11, M_DLY[9]);
+  );
+) : (
+  y0 = mem_multiply_sum(kc00, M_HL + hs, L);
+  y1 = mem_multiply_sum(kc01, M_HL + hs, L);
+  y2 = mem_multiply_sum(kc10, M_HR + hs, L);
+  y3 = mem_multiply_sum(kc11, M_HR + hs, L);
+  xf ? (
+    y0 += (mem_multiply_sum(kn00, M_HL + hs, L) - y0) * wgt;
+    y1 += (mem_multiply_sum(kn01, M_HL + hs, L) - y1) * wgt;
+    y2 += (mem_multiply_sum(kn10, M_HR + hs, L) - y2) * wgt;
+    y3 += (mem_multiply_sum(kn11, M_HR + hs, L) - y3) * wgt;
+  );
+  e00[ew] = e00[ew + EM] = y0;
+  e01[ew] = e01[ew + EM] = y1;
+  e10[ew] = e10[ew + EM] = y2;
+  e11[ew] = e11[ew + EM] = y3;
+  outl = sread(e00, M_DLY[0] += M_DLY[1]) + sread(e10, M_DLY[6] += M_DLY[7]);
+  outr = sread(e01, M_DLY[3] += M_DLY[4]) + sread(e11, M_DLY[9] += M_DLY[10]);
+);
+
+room_cur > 0 || rfade > 0 ? (
+  xm = 0.5 * (xl + xr);
+  wl1 += cw * (xm - wl1);
+  w1 = R_hi * xm + (R_lo - R_hi) * wl1;
+  wl2 += cw * (w1 - wl2);
+  w2 = R_hi * w1 + (R_lo - R_hi) * wl2;
+  hl1 = hb * (w1 + w1p) - ha * hl1 + dc_tiny; w1p = w1;
+  q = 2 * rw;
+  M_RB1[q] = M_RB1[q + 2 * RS] = hl1; M_RB1[q + 1] = M_RB1[q + 2 * RS + 1] = w1 - hl1;
+  M_RB2[rw] = M_RB2[rw + RS] = w2;
+  ol = orr = 0;
+  rramp ? (
+    rD0 += rDi0; rG0 += rGi0; rH0 += rHi0; rD1 += rDi1; rG1 += rGi1; rH1 += rHi1;
+    rD2 += rDi2; rG2 += rGi2; rD3 += rDi3; rG3 += rGi3;
+    rD4 += rDi4; rG4 += rGi4; rH4 += rHi4; rD5 += rDi5; rG5 += rGi5; rH5 += rHi5;
+    rD6 += rDi6; rG6 += rGi6; rD7 += rDi7; rG7 += rGi7;
+    rD8 += rDi8; rG8 += rGi8; rD9 += rDi9; rG9 += rGi9;
+    rD10 += rDi10; rG10 += rGi10; rD11 += rDi11; rG11 += rGi11;
+    rD12 += rDi12; rG12 += rGi12; rD13 += rDi13; rG13 += rGi13;
+    rD14 += rDi14; rG14 += rGi14; rD15 += rDi15; rG15 += rGi15;
+    rD16 += rDi16; rG16 += rGi16; rH16 += rHi16; rD17 += rDi17; rG17 += rGi17; rH17 += rHi17;
+    rD18 += rDi18; rG18 += rGi18; rD19 += rDi19; rG19 += rGi19;
+    rD20 += rDi20; rG20 += rGi20; rH20 += rHi20; rD21 += rDi21; rG21 += rGi21; rH21 += rHi21;
+    rD22 += rDi22; rG22 += rGi22; rD23 += rDi23; rG23 += rGi23;
+    rD24 += rDi24; rG24 += rGi24; rD25 += rDi25; rG25 += rGi25;
+    rD26 += rDi26; rG26 += rGi26; rD27 += rDi27; rG27 += rGi27;
+    rD28 += rDi28; rG28 += rGi28; rD29 += rDi29; rG29 += rGi29;
+    rD30 += rDi30; rG30 += rGi30; rD31 += rDi31; rG31 += rGi31;
+    rD32 += rDi32; rG32 += rGi32; rH32 += rHi32; rD33 += rDi33; rG33 += rGi33; rH33 += rHi33;
+    rD34 += rDi34; rG34 += rGi34; rD35 += rDi35; rG35 += rGi35;
+    rD36 += rDi36; rG36 += rGi36; rH36 += rHi36; rD37 += rDi37; rG37 += rGi37; rH37 += rHi37;
+    rD38 += rDi38; rG38 += rGi38; rD39 += rDi39; rG39 += rGi39;
+    rD40 += rDi40; rG40 += rGi40; rD41 += rDi41; rG41 += rGi41;
+    rD42 += rDi42; rG42 += rGi42; rD43 += rDi43; rG43 += rGi43;
+    rD44 += rDi44; rG44 += rGi44; rD45 += rDi45; rG45 += rGi45;
+    rD46 += rDi46; rG46 += rGi46; rD47 += rDi47; rG47 += rGi47;
+  );
+  rp = rw - rD0; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  ol += rG0 * (q0[0] + fr * (q0[2] - q0[0])) + rH0 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD1; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  orr += rG1 * (q0[0] + fr * (q0[2] - q0[0])) + rH1 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD2; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG2 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD3; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG3 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD4; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  ol += rG4 * (q0[0] + fr * (q0[2] - q0[0])) + rH4 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD5; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  orr += rG5 * (q0[0] + fr * (q0[2] - q0[0])) + rH5 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD6; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG6 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD7; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG7 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD8; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG8 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD9; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG9 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD10; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG10 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD11; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG11 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD12; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG12 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD13; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG13 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD14; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG14 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD15; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG15 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD16; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  ol += rG16 * (q0[0] + fr * (q0[2] - q0[0])) + rH16 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD17; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  orr += rG17 * (q0[0] + fr * (q0[2] - q0[0])) + rH17 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD18; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG18 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD19; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG19 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD20; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  ol += rG20 * (q0[0] + fr * (q0[2] - q0[0])) + rH20 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD21; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  orr += rG21 * (q0[0] + fr * (q0[2] - q0[0])) + rH21 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD22; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG22 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD23; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG23 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD24; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG24 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD25; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG25 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD26; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG26 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD27; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG27 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD28; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG28 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD29; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG29 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD30; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG30 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD31; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG31 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD32; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  ol += rG32 * (q0[0] + fr * (q0[2] - q0[0])) + rH32 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD33; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  orr += rG33 * (q0[0] + fr * (q0[2] - q0[0])) + rH33 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD34; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG34 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD35; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG35 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD36; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  ol += rG36 * (q0[0] + fr * (q0[2] - q0[0])) + rH36 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD37; i0 = floor(rp); fr = rp - i0; q0 = M_RB1 + 2 * ((i0 + RS4) & RMASK);
+  orr += rG37 * (q0[0] + fr * (q0[2] - q0[0])) + rH37 * (q0[1] + fr * (q0[3] - q0[1]));
+  rp = rw - rD38; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG38 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD39; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG39 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD40; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG40 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD41; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG41 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD42; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG42 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD43; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG43 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD44; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG44 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD45; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG45 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD46; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); ol += rG46 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  rp = rw - rD47; i0 = floor(rp); q0 = M_RB2 + ((i0 + RS4) & RMASK); orr += rG47 * (q0[0] + (rp - i0) * (q0[1] - q0[0]));
+  fin = 0.25 * M_RB2[(rw - tpre + RS4) & RMASK] + dc_tiny;
+    r0 = fb0[(fw - fl0 + FS) & FMASK]; r1 = fb1[(fw - fl1 + FS) & FMASK]; r2 = fb2[(fw - fl2 + FS) & FMASK]; r3 = fb3[(fw - fl3 + FS) & FMASK]; r4 = fb4[(fw - fl4 + FS) & FMASK]; r5 = fb5[(fw - fl5 + FS) & FMASK]; r6 = fb6[(fw - fl6 + FS) & FMASK]; r7 = fb7[(fw - fl7 + FS) & FMASK]; r8 = fb8[(fw - fl8 + FS) & FMASK]; r9 = fb9[(fw - fl9 + FS) & FMASK]; r10 = fb10[(fw - fl10 + FS) & FMASK]; r11 = fb11[(fw - fl11 + FS) & FMASK]; r12 = fb12[(fw - fl12 + FS) & FMASK]; r13 = fb13[(fw - fl13 + FS) & FMASK]; r14 = fb14[(fw - fl14 + FS) & FMASK]; r15 = fb15[(fw - fl15 + FS) & FMASK];
+    z0 = fa0 * r0 + fd0 * z0; z1 = fa1 * r1 + fd1 * z1; z2 = fa2 * r2 + fd2 * z2; z3 = fa3 * r3 + fd3 * z3;
+    z4 = fa4 * r4 + fd4 * z4; z5 = fa5 * r5 + fd5 * z5; z6 = fa6 * r6 + fd6 * z6; z7 = fa7 * r7 + fd7 * z7;
+    z8 = fa8 * r8 + fd8 * z8; z9 = fa9 * r9 + fd9 * z9; z10 = fa10 * r10 + fd10 * z10; z11 = fa11 * r11 + fd11 * z11;
+    z12 = fa12 * r12 + fd12 * z12; z13 = fa13 * r13 + fd13 * z13; z14 = fa14 * r14 + fd14 * z14; z15 = fa15 * r15 + fd15 * z15;
+    fdl = z0 - z1 + z2 - z3 - z4 + z5 - z6 + z7 + z8 - z9 + z10 - z11 - z12 + z13 - z14 + z15;
+    fdr = z0 + z1 - z2 - z3 + z4 + z5 - z6 - z7 - z8 - z9 + z10 + z11 - z12 - z13 + z14 + z15;
+    q0_0 = z0 + z1; q0_1 = z0 - z1; q0_2 = z2 + z3; q0_3 = z2 - z3; q0_4 = z4 + z5; q0_5 = z4 - z5; q0_6 = z6 + z7; q0_7 = z6 - z7;
+    q0_8 = z8 + z9; q0_9 = z8 - z9; q0_10 = z10 + z11; q0_11 = z10 - z11; q0_12 = z12 + z13; q0_13 = z12 - z13; q0_14 = z14 + z15; q0_15 = z14 - z15;
+    q1_0 = q0_0 + q0_2; q1_2 = q0_0 - q0_2; q1_1 = q0_1 + q0_3; q1_3 = q0_1 - q0_3; q1_4 = q0_4 + q0_6; q1_6 = q0_4 - q0_6; q1_5 = q0_5 + q0_7; q1_7 = q0_5 - q0_7;
+    q1_8 = q0_8 + q0_10; q1_10 = q0_8 - q0_10; q1_9 = q0_9 + q0_11; q1_11 = q0_9 - q0_11; q1_12 = q0_12 + q0_14; q1_14 = q0_12 - q0_14; q1_13 = q0_13 + q0_15; q1_15 = q0_13 - q0_15;
+    q2_0 = q1_0 + q1_4; q2_4 = q1_0 - q1_4; q2_1 = q1_1 + q1_5; q2_5 = q1_1 - q1_5; q2_2 = q1_2 + q1_6; q2_6 = q1_2 - q1_6; q2_3 = q1_3 + q1_7; q2_7 = q1_3 - q1_7;
+    q2_8 = q1_8 + q1_12; q2_12 = q1_8 - q1_12; q2_9 = q1_9 + q1_13; q2_13 = q1_9 - q1_13; q2_10 = q1_10 + q1_14; q2_14 = q1_10 - q1_14; q2_11 = q1_11 + q1_15; q2_15 = q1_11 - q1_15;
+    q3_0 = q2_0 + q2_8; q3_8 = q2_0 - q2_8; q3_1 = q2_1 + q2_9; q3_9 = q2_1 - q2_9; q3_2 = q2_2 + q2_10; q3_10 = q2_2 - q2_10; q3_3 = q2_3 + q2_11; q3_11 = q2_3 - q2_11;
+    q3_4 = q2_4 + q2_12; q3_12 = q2_4 - q2_12; q3_5 = q2_5 + q2_13; q3_13 = q2_5 - q2_13; q3_6 = q2_6 + q2_14; q3_14 = q2_6 - q2_14; q3_7 = q2_7 + q2_15; q3_15 = q2_7 - q2_15;
+    fb0[fw] = 0.25 * q3_0 + fin; fb1[fw] = 0.25 * q3_1 - fin; fb2[fw] = 0.25 * q3_2 + fin; fb3[fw] = 0.25 * q3_3 + fin;
+    fb4[fw] = 0.25 * q3_4 - fin; fb5[fw] = 0.25 * q3_5 + fin; fb6[fw] = 0.25 * q3_6 - fin; fb7[fw] = 0.25 * q3_7 - fin;
+    fb8[fw] = 0.25 * q3_8 + fin; fb9[fw] = 0.25 * q3_9 + fin; fb10[fw] = 0.25 * q3_10 - fin; fb11[fw] = 0.25 * q3_11 - fin;
+    fb12[fw] = 0.25 * q3_12 + fin; fb13[fw] = 0.25 * q3_13 - fin; fb14[fw] = 0.25 * q3_14 + fin; fb15[fw] = 0.25 * q3_15 + fin;
+  fw = (fw + 1) & FMASK;
+  rw = (rw + 1) & RMASK;
+  late_cur += late_inc;
+  sd = (fdl - fdr) * 0.70710678 * late_cur;
+  md = (fdl + fdr) * 0.70710678 * late_cur;
+  t = hb0 * sd + s1h; s1h = hb1 * sd - ha1 * t + s2h; s2h = hb2 * sd - ha2 * t; sd = t;
+  t = lb0 * md + s1l; s1l = lb1 * md - la1 * t + s2l; s2l = lb2 * md - la2 * t;
+  md += 0.41421356 * t;
+  rfade += rfinc;
+  ol = (ol + (md + sd) * 0.70710678) * rfade;
+  orr = (orr + (md - sd) * 0.70710678) * rfade;
+) : (
+  ol = orr = 0;
+);
+
+og_cur += og_inc;
+spl0 = (outl + ol) * og_cur;
+spl1 = (outr + orr) * og_cur;
+
+hw = (hw + 1) & (HMS - 1);
+ew = (ew + 1) & EMASK;
+(cnt += 1) >= U ? cnt = 0;
