@@ -1,12 +1,14 @@
 desc:BP Live Tune
 author: Blind Producers
-version: 1.3
+version: 1.5
 tags: pitch correction tuner vocal formant vibrato midi
 changelog:
-  Renamed controls
+  Reduce graininess and octave errors on high notes. Smooth transitions that could cause clicks.
+  Follow MIDI events at their sample positions. Held keys follows the last key pressed and returns to the previous held key on release.
 about:
   Real-time pitch correction for vocals and monophonic instruments.
   - Corrects to the nearest note of a key and scale, or to the notes held on its MIDI input. Each note can follow the scale, be turned on or off, or be left free.
+  - Held keys follows the last key pressed. Release it to return to the previous held key.
   - Correction time sets how fast a note reaches its target, Sustain drift slows the correction of sustained notes, and Pass-through leaves notes sung far from a target uncorrected.
   - Sung vibrato scales the singer's own vibrato. Vibrato depth, rate and delay add a new one.
   - Preserve formants keeps the formants in place when the pitch is shifted, and Formant shift moves them on their own.
@@ -53,8 +55,8 @@ out_pin:right output
 // 12 kHz. Every ~2 ms a YIN difference function (cumulative-mean normalized) over the newest
 // 1.25 periods finds the period: the first dip below 0.15, an octave-up guard, and a continuity
 // rule that keeps the previous period when it is nearly as good. The period is refined at the full
-// rate with a parabola. A voiced passage starts when two frames in a row agree on the period and
-// ends after three unvoiced frames.
+// rate with a parabola. Note starts and large jumps need two matching frames. Three
+// unvoiced frames end a voiced passage.
 //
 // Pitch marks. The first mark of a voiced passage sits on the larger waveform peak; every next
 // mark is one waveform period on, at the lag that best matches one period with the next. Marks
@@ -67,16 +69,14 @@ out_pin:right output
 // the old grains fade out by their own windows and the new ones fade in by the rest, read at the
 // same delay, so nothing cancels.
 //
-// Correction (once per detector frame). Nearest allowed note with a little hysteresis, the
-// Pass-through deadzone, a one-pole glide whose half-time is Correction time (reset at each new
-// note), Sustain drift slowing sustained notes, sung vibrato scaling around a 3 Hz centre, added vibrato and
-// transpose. At a change of target note the pitch jump of that reset glides out through two
-// one-poles of 2 ms, run per sample, so the output pitch stays continuous. The latency is 0.75 periods of the lowest pitch of the Pitch range plus the
-// interpolator's half length; it is the lookahead the synthesis reads ahead with.
+// Correction. The detector updates the pitch every frame. MIDI changes the target at the
+// event sample using the most recent voiced pitch. Held keys follows the last press. Any
+// octave uses the held pitch classes as a scale. Two 2 ms filters smooth changes of target.
+// Latency is 0.75 periods of the range's lowest pitch plus the interpolator's half length.
 
 NT = 32; NPH = 1024; NBAND = 5; IH = 17; LATK = 0.75;
 RF = 65536; RFM = 65535; RD = 4096; RDM = 4095;
-GN = 24; MKN = 32; MKM = 31; MQN = 1024; MQM = 1023;
+GN = 24; MKN = 32; MKM = 31; MQN = 1024; MQM = 1023; MAX_HELD = 2048;
 
 // memory
 TAB = 0;                        // NBAND x (NPH + 1) x NT kernel table
@@ -86,8 +86,9 @@ DDB = RDB + 2 * RD; DNB = DDB + 512;                // YIN difference and normal
 MKB = DNB + 512;                // marks
 GRS = MKB + 64; GRA = GRS + GN; GRF = GRA + GN; GRH = GRF + GN; GRHL = GRH + GN;
 GRG = GRHL + GN; GRC = GRG + GN; GROLD = GRC + GN; GRTB = GROLD + GN; GRON = GRTB + GN;
-HELD = GRON + GN; HELDPC = HELD + 128;              // held MIDI notes, per note and per pitch class
-MQ = HELDPC + 16;               // MIDI queue: time, note, on
+GRE = GRON + GN; GRSINC = GRE + GN; GREDGE = GRSINC + GN;
+HELD = GREDGE + GN; HELDPC = HELD + MAX_HELD;  // keys in press order and counts by pitch class
+MQ = HELDPC + 16;               // MIDI queue: sample, channel and key, action
 MDF = MQ + 3 * MQN;             // mark matching
 DF7 = MDF + 512;
 ALLOWB = DF7 + 16; BYPB = ALLOWB + 16; SMASK = BYPB + 16;
@@ -144,12 +145,12 @@ function update_vparams() local(u1, u2, u3, wk, bb) (
   u1 = min(max((0.004 * srate - sp_) / (0.0015 * srate), 0), 1);
   u2 = min(max(1 - (abs(sshift) - 0.5), 0), 1);
   u3 = min(max(1 - (abs(fshift) - 0.25) / 0.5, 0), 1);
-  wk = 1 + 0.5 * u1 * u2 * u3;
+  v_ext = 0.5 * u1 * u2 * u3; wk = 1 + v_ext;
   v_hin = wk * sp_; v_hout = v_hin / v_f; v_ps = sp_ / v_ratio;
-  v_gain = sqrt(v_f / v_ratio) / wk;    // overlap of wk: coherent; the rest of the density: power
+  v_gain = sqrt(v_f / v_ratio);
   // formant-shifted grains overlap less coherently: about 1.1 dB is lost once the shift passes 1.5
   v_gain *= 1 + 0.13 * min(abs(fshift) / 1.5, 1);
-  v_c = v_ps / v_hout;
+  v_c = v_f / v_ratio;
   bb = v_f > 1 ? ceil(4 * log(v_f) / log(2) - 0.000000001) : 0;
   v_tb = TAB + min(max(bb, 0), NBAND - 1) * (NPH + 1) * NT;
 );
@@ -166,16 +167,16 @@ function update_uparams() local(bb) (
 function reset_state() (
   memset(RL, 0, 6 * RF + 2 * RD + 1024);
   memset(MKB, 0, 64);
-  memset(GRS, 0, 10 * GN);
-  memset(HELD, 0, 128 + 16);
-  memset(MQ, 0, 3 * MQN);
+  memset(GRS, 0, 13 * GN);
+  memset(HELDPC, 0, 12);
   ncount = 0; wd = 0; stereo_until = 0;
   bz1 = bz2 = bz3 = bz4 = bz5 = bz6 = 0;
   voiced = 0; was_voiced = 0; per = p_uv; taup = 0; uvc = 0; hold = 0; cand = 0;
   nmk = 0; mk_last = 0; mk_valid = 0;
   corr = 0; tgt = -1000; age = 0; vc1 = 0; vc2 = 0; vph = 0; shift = 0; gl1 = 0; gl2 = 0; pc_prev = 0;
+  join_pos = 1;
   s_next = -1000000000; delta = 0; nold = 0; rgm = 0; h_last = 1; sp_ = p_uv; sshift = 0;
-  nheld = 0; mq_w = 0; mq_r = 0;
+  nheld = 0; mq_w = 0; mq_r = 0; use_midi = 0; midi_changed = 0;
   update_vparams();
 );
 
@@ -185,8 +186,11 @@ function setup_rate() local(kb, q, nrm) (
   dec = max(1, floor(srate / 12000 + 0.5)); fsd = srate / dec;
   hopd = max(1, floor(0.002 * fsd + 0.5)); hop_s = hopd / fsd;
   tmin = max(2, floor(fsd / fmax)); tmax = ceil(fsd / fmin) + 1;
+  tupper = itype == 1 || itype == 2 ? max(2, floor(fsd / 1400)) : tmin;
+  tdip = min(tmax, ceil(0.004 * fsd));
   lat = ceil(LATK * srate / fmin) + IH;
   p_uv = floor(0.004 * srate + 0.5);
+  join_step = 1 / (0.0008 * srate);
   stspan = 2 * lat + 4 * ceil(srate / fmin) + 64;
   a3 = 1 - exp(-2 * $pi * 3 * hop_s);
   gdec = exp(-500 / srate);   // note-change glide: two one-poles of 2 ms
@@ -229,10 +233,105 @@ function nearest_mark(target, limit) local(best, bd, m, q, mk, k, mo) (
 function note_ok(nn) local(pcn) (
   pcn = nn - 12 * floor(nn / 12);
   use_midi ? (
-    miditgt == 2 ? (nn >= 0 && nn < 128 && HELD[nn] > 0) : HELDPC[pcn] > 0;
+    miditgt == 2 ? nn == (HELD[nheld - 1] & 127) : HELDPC[pcn] > 0;
   ) : (
     ALLOWB[pcn] == 1 && BYPB[pcn] == 0;
   );
+);
+
+// Remove the oldest matching press, or every key on one channel for a panic message.
+function release_keys(key_id, whole_channel) local(src, dst, id, matched) (
+  src = dst = matched = 0;
+  loop(nheld,
+    id = HELD[src];
+    (whole_channel ? (id >> 7) == (key_id >> 7) : !matched && id == key_id) ? (
+      HELDPC[(id & 127) % 12] -= 1;
+      matched = 1;
+    ) : (
+      dst != src ? HELD[dst] = id;
+      dst += 1;
+    );
+    src += 1;
+  );
+  nheld = dst;
+  matched;
+);
+
+function correct_pitch(frame) local(was_midi, best_t, bd, tchg, base_n, oo, nn, nc, dd_, ad,
+  hh, found, fl, od, ctarget, rs, uh, alpha, dlt) (
+  was_midi = use_midi;
+  use_midi = miditgt > 0 && nheld > 0;
+  best_t = -1000; bd = 1000000000; tchg = 0;
+  use_midi && miditgt == 2 ? (
+    best_t = HELD[nheld - 1] & 127;
+  ) : (
+    base_n = floor(mv + 0.5);
+    oo = -12;
+    loop(25,
+      nn = base_n + oo;
+      (nn >= 0 && nn < 128 && note_ok(nn) && abs(nn - mv) < bd) ? (bd = abs(nn - mv); best_t = nn;);
+      oo += 1;
+    );
+  );
+  best_t > -1000 ? (
+    // Hysteresis only applies while the previous note remains an allowed target.
+    best_t != tgt && !(tgt > -1000 && abs(mv - tgt) < bd + 0.06 && note_ok(tgt)) ? (
+      tchg = tgt > -1000;
+      age = 0;
+      // MIDI glides from the current pitch. Scale changes start from the sung pitch.
+      !use_midi && !was_midi ? corr = 0;
+      tgt = best_t;
+    );
+    // nearest note free?
+    nc = floor(mv + 0.5);
+    !use_midi && BYPB[nc % 12] == 1 && abs(mv - nc) < abs(mv - tgt) ? (
+      ctarget = 0;
+    ) : (
+      dd_ = mv - tgt; ad = abs(dd_);
+      passthru > 0 ? (
+        // half the gap to the neighbouring target on that side
+        hh = 6; oo = 1; found = 0;
+        while (!found && oo <= 12) (
+          note_ok(tgt + (dd_ >= 0 ? oo : -oo)) ? (hh = oo * 0.5; found = 1;);
+          oo += 1;
+        );
+        fl = passthru / 100;
+        od = min(max((ad - hh * (1 - fl)) / fl, 0), ad);
+      ) : (
+        od = 0;
+      );
+      ctarget = dd_ >= 0 ? -(ad - od) : ad - od;
+    );
+  ) : (
+    tchg = tgt > -1000;
+    tgt = -1000; ctarget = 0;
+  );
+  // A MIDI event between detector frames changes the target without advancing the
+  // correction or vibrato clocks twice. With zero correction time, start the glide now.
+  frame ? (
+    rs = ctime / 1000;
+    drift > 0 ? (
+      uh = min(max((age - 0.35) / 0.2, 0), 1);
+      rs *= 1 + 5 * (drift / 100) * uh * uh * (3 - 2 * uh);
+    );
+    alpha = rs > 0 ? 1 - 2 ^ (-hop_s / rs) : 1;
+    corr += alpha * (ctarget - corr);
+    cv = 0;
+    vdepth > 0 ? (
+      uh = min(max((age - vdelay / 1000) / 0.3, 0), 1);
+      cv = vdepth / 100 * sin(2 * $pi * vph) * uh;
+      vph += vrate * hop_s;
+      vph -= floor(vph);
+    );
+    age += hop_s;
+  ) : ctime == 0 ? corr = ctarget;
+  tchg ? (
+    // the jump of a target change glides out, so the output pitch stays continuous
+    dlt = pc_prev - (corr + cv);
+    gl1 += dlt; gl2 += dlt;
+  );
+  pc_prev = corr + cv;
+  shift = corr + (mv - m) + cv + transpose;
 );
 
 // @init runs on load, play start, seek and un-bypass: each starts from a clean state
@@ -264,9 +363,11 @@ file_var(0, ser_version);
 srate != cur_sr ? setup_rate();
 while (midirecv(ofs, m1, m2, m3)) (
   mst = m1 & 240;
-  (mst == 144 || mst == 128) && mq_w - mq_r < MQN ? (
+  panic = mst == 176 && (m2 == 120 || m2 == 123);
+  (mst == 144 || mst == 128 || panic) && mq_w - mq_r < MQN ? (
     qi = (mq_w & MQM) * 3;
-    MQ[qi] = ncount + ofs; MQ[qi + 1] = m2; MQ[qi + 2] = (mst == 144 && m3 > 0) ? 1 : 0;
+    MQ[qi] = ncount + ofs; MQ[qi + 1] = (m1 & 15) * 128 + m2;
+    MQ[qi + 2] = panic ? 2 : (mst == 144 && m3 > 0);
     mq_w += 1;
   );
   midisend(ofs, m1, m2, m3);
@@ -275,11 +376,15 @@ while (midirecv(ofs, m1, m2, m3)) (
 @sample
 // ---- MIDI
 while (mq_r < mq_w && MQ[(mq_r & MQM) * 3] <= ncount) (
-  qi = (mq_r & MQM) * 3; nn = MQ[qi + 1];
-  MQ[qi + 2] == 1 ? (
-    HELD[nn] += 1; HELDPC[nn % 12] += 1; nheld += 1;
-  ) : HELD[nn] > 0 ? (
-    HELD[nn] -= 1; HELDPC[nn % 12] -= 1; nheld -= 1;
+  qi = (mq_r & MQM) * 3; key_id = MQ[qi + 1]; action = MQ[qi + 2];
+  action == 1 ? (
+    nheld < MAX_HELD ? (
+      HELD[nheld] = key_id; nheld += 1;
+      HELDPC[(key_id & 127) % 12] += 1;
+      midi_changed = 1;
+    );
+  ) : (
+    release_keys(key_id, action == 2) ? midi_changed = 1;
   );
   mq_r += 1;
 );
@@ -320,7 +425,25 @@ ncount % dec == dec - 1 ? (
       DNB[tau] = cum > 0 ? dv * tau / cum : 1;
       tau += 1;
     );
-    best = -1; tau = tmin;
+    // Estimate the depth of short-period dips between decimated samples. Otherwise
+    // a multiple of the true period can win just because it falls on a sample.
+    tau = tupper;
+    loop(tdip - tupper,
+      DNB[tau] < 0.4 && DDB[tau] > 0 ? (
+        y0 = DDB[tau - 1]; y1 = DDB[tau]; y2 = DDB[tau + 1];
+        y1 < y0 && y1 <= y2 ? (
+          den = (y0 - y1) + (y2 - y1);
+          DNB[tau] *= max(0, 1 - 0.125 * (y0 - y2) * (y0 - y2) / (den * y1));
+        );
+      );
+      tau += 1;
+    );
+    // Mid and Low keep their normal analysis window. Above the range, require a clean dip.
+    best = -1; tau = tupper;
+    while (best < 0 && tau < tmin) (
+      DNB[tau] < 0.06 && DNB[tau] < DNB[tau - 1] && DNB[tau] <= DNB[tau + 1] ? best = tau;
+      tau += 1;
+    );
     while (best < 0 && tau < tmax) (
       DNB[tau] < 0.15 ? (
         best = tau;
@@ -339,24 +462,26 @@ ncount % dec == dec - 1 ? (
       loop(4, DNB[tau] < DNB[t2] ? t2 = tau; tau += 1;);
       DNB[t2] < DNB[best] - 0.05 ? (best = t2;) : (going = 0;);
     );
-    // continuity: keep the previous period if it is nearly as good
+    // Keep the previous period if it is nearly as good.
     voiced == 1 ? (
       tp = taup / dec;
       best > 1.4 * tp || best < tp / 1.4 ? (
-        lo = max(tmin, floor(tp / 1.15)); hi = min(tmax - 1, ceil(tp * 1.15));
+        lo = max(tupper, floor(tp / 1.15)); hi = min(tmax - 1, ceil(tp * 1.15));
         nb = lo; tau = lo;
         loop(hi - lo + 1, DNB[tau] < DNB[nb] ? nb = tau; tau += 1;);
-        DNB[nb] < DNB[best] + 0.1 ? best = nb;
+        // A real octave leap also matches the old period. Prefer a clear shorter match.
+        prefer_short = best < tp / 1.4 && DNB[best] < 0.04 && DNB[best] < DNB[nb] + 0.015;
+        !prefer_short && DNB[nb] < DNB[best] + 0.1 ? best = nb;
       );
     );
     ap = DNB[best];
     vnow = (ap < (voiced == 1 ? 0.3 : 0.2) && e0 > wy * 0.000001) ? 1 : 0;
-    // a voiced passage starts when two frames in a row agree on the period
-    voiced == 0 ? (
-      vnow == 1 && !(cand > 0 && abs(best - cand) < 0.15 * cand) ? vnow = 0;
-      cand = (ap < 0.2 && e0 > wy * 0.000001) ? best : 0;
-    );
-    // and needs 3 unvoiced frames in a row to end; meanwhile it keeps its period
+    // Confirm onsets and large jumps over two frames. Hold the last pitch through a lone outlier.
+    vnow == 1 && (voiced == 0 || best > 1.4 * tp || best < tp / 1.4) ? (
+      !(cand > 0 && abs(best - cand) < 0.15 * cand) ? vnow = 0;
+      cand = best;
+    ) : cand = 0;
+    // Three unvoiced frames end the passage.
     vnow == 0 && voiced == 1 ? (
       uvc += 1;
       uvc < 3 ? vnow = 2;
@@ -404,80 +529,8 @@ ncount % dec == dec - 1 ? (
       vc1 += a3 * (m - vc1); vc2 += a3 * (vc1 - vc2);
       abs(m - vc2) > 1 ? (vc1 = m; vc2 = m;);
       mv = vc2 + (m - vc2) * gnv;
-      // allowed notes
-      best_t = -1000; bd = 1000000000; tchg = 0;
-      use_midi = miditgt > 0 && nheld > 0;
-      use_midi && miditgt == 2 ? (
-        nn = 0;
-        loop(128,
-          HELD[nn] > 0 && abs(nn - mv) < bd ? (bd = abs(nn - mv); best_t = nn;);
-          nn += 1;
-        );
-      ) : (
-        base_n = floor(mv + 0.5);
-        oo = -12;
-        loop(25,
-          nn = base_n + oo;
-          (nn >= 0 && nn < 128 && note_ok(nn) && abs(nn - mv) < bd) ? (bd = abs(nn - mv); best_t = nn;);
-          oo += 1;
-        );
-      );
-      best_t > -1000 ? (
-        tgt > -1000 && best_t != tgt && abs(mv - tgt) < bd + 0.06 ? (
-          0;  // hysteresis: keep the current target
-        ) : (
-          best_t != tgt ? (
-            // a new note is retuned from the sung pitch
-            tgt > -1000 ? (tchg = 1;);
-            age = 0; corr = 0;
-          );
-          tgt = best_t;
-        );
-        // nearest note free?
-        nc = floor(mv + 0.5);
-        !use_midi && BYPB[nc % 12] == 1 && abs(mv - nc) < abs(mv - tgt) ? (
-          ctarget = 0;
-        ) : (
-          dd_ = mv - tgt; ad = abs(dd_);
-          passthru > 0 ? (
-            // half the gap to the neighbouring target on that side
-            hh = 6; oo = 1; found = 0;
-            while (!found && oo <= 12) (
-              note_ok(tgt + (dd_ >= 0 ? oo : -oo)) ? (hh = oo * 0.5; found = 1;);
-              oo += 1;
-            );
-            fl = passthru / 100;
-            od = min(max((ad - hh * (1 - fl)) / fl, 0), ad);
-          ) : (
-            od = 0;
-          );
-          ctarget = dd_ >= 0 ? -(ad - od) : ad - od;
-        );
-      ) : (
-        ctarget = 0;
-      );
-      rs = ctime / 1000;
-      drift > 0 ? (
-        uh = min(max((age - 0.35) / 0.2, 0), 1);
-        rs *= 1 + 5 * (drift / 100) * uh * uh * (3 - 2 * uh);
-      );
-      alpha = rs > 0 ? 1 - 2 ^ (-hop_s / rs) : 1;
-      corr += alpha * (ctarget - corr);
-      cv = 0;
-      vdepth > 0 ? (
-        uh = min(max((age - vdelay / 1000) / 0.3, 0), 1);
-        cv = vdepth / 100 * sin(2 * $pi * vph) * uh;
-        vph += vrate * hop_s;
-        vph -= floor(vph);
-      );
-      tchg ? (
-        // the jump of a target change glides out, so the output pitch stays continuous
-        dlt = pc_prev - (corr + cv);
-        gl1 += dlt; gl2 += dlt;
-      );
-      pc_prev = corr + cv;
-      shift = corr + (mv - m) + cv + transpose;
-      age += hop_s;
+      correct_pitch(1);
+      midi_changed = 0;
       was_voiced = 1;
     ) : voiced == 0 ? (
       shift = 0;
@@ -485,6 +538,11 @@ ncount % dec == dec - 1 ? (
       per = p_uv;
     );
   );
+);
+
+midi_changed ? (
+  voiced && miditgt > 0 ? correct_pitch(0);
+  midi_changed = 0;
 );
 
 // ---- pitch marks (voiced only)
@@ -572,6 +630,7 @@ while (going) (
       q = 0;
       loop(GN, GRON[q] ? (GROLD[q] = 1; nold += 1;); q += 1;);
       rgm = rg;
+      join_pos = 0;
       delta = max(delta, -bound);
       rg ? (
         ga = nearest_mark(t + 0.5 * g_ps - delta, 10 ^ 300);
@@ -595,6 +654,14 @@ while (going) (
     slot >= 0 ? (
       GRON[slot] = 1; GROLD[slot] = 0; GRS[slot] = s; GRA[slot] = ga; GRF[slot] = g_f; GRH[slot] = g_hout;
       GRG[slot] = g_gain; GRC[slot] = g_c; GRTB[slot] = g_tb;
+      // Average a two-period Hann over a box of width 2 * ext periods. At unison the
+      // windows still sum to one as they widen. Cache the centre and edge factors.
+      ext = rg ? v_ext : 0;
+      GRE[slot] = ext;
+      ext > 0 ? (
+        GRSINC[slot] = sin($pi * ext) / ($pi * ext);
+        GREDGE[slot] = 0.25 / ext;
+      );
       // left half: flat for the first grain of a regime (the fade comes from the old grains);
       // a grain whose left edge has passed (its length grew) rises over the time left, from zero
       GRHL[slot] = xf ? 0 : min(g_hout, s - t + 1);
@@ -614,14 +681,18 @@ loop(GN,
       GRON[q] = 0;
       GROLD[q] ? nold -= 1;
     ) : (
-      dt >= 0 ? (
-        wr = 0.5 + 0.5 * cos($pi * dt / GRH[q]);
-      ) : GRHL[q] == 0 ? (
-        wr = 1;
-      ) : dt > -GRHL[q] ? (
-        wr = 0.5 + 0.5 * cos($pi * dt / GRHL[q]);
+      u = dt >= 0 ? dt / GRH[q] : GRHL[q] == 0 ? 0 : -dt / GRHL[q];
+      ext = GRE[q];
+      ext > 0 ? (
+        u *= 1 + ext;  // distance from the centre in periods
+        u <= 1 - ext ? (
+          wr = 0.5 + 0.5 * GRSINC[q] * cos($pi * u);
+        ) : (
+          z = max(0, 1 + ext - u);
+          wr = (z - sin($pi * z) / $pi) * GREDGE[q];
+        );
       ) : (
-        wr = 0;
+        wr = u < 1 ? 0.5 + 0.5 * cos($pi * u) : 0;
       );
       wr > 0 ? (
         pos = GRA[q] + GRF[q] * dt;
@@ -642,6 +713,14 @@ loop(GN,
   q += 1;
 );
 fade = min(max(1 - sold, 0), 1);
+// Uneven grain overlap can start the new sound above zero. Soften that
+// step over 0.8 ms and leave an already smooth handoff alone.
+join_pos < 1 ? (
+  join_pos == 0 && fade <= 0.00001 ? join_pos = 1 : (
+    fade *= join_pos * join_pos * (3 - 2 * join_pos);
+    join_pos += join_step;
+  );
+);
 spl0 = out_ol + fade * out_nl;
 spl1 = out_or + fade * out_nr;
 ncount += 1;

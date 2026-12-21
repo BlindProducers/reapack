@@ -1,17 +1,18 @@
 desc:BP Vocal Strip
 author: Blind Producers
-version: 1.0
+version: 1.2
 tags: vocal channel strip high-pass gate expander pitch correction compressor parallel compression multiband upward compression de-esser eq saturation doubler delay reverb resonance limiter
 changelog:
-  Initial release
+  Reduce graininess and octave errors on high notes. Smooth transitions that could cause clicks.
+  Learn compressor makeup gain and multiband thresholds from the first 10 seconds of active audio so louder sections keep their level.
 about:
   A vocal channel strip: a complete vocal chain in one plugin. Useful to get a vocal mix done in a few seconds.
   - Modules, in signal order: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter.
   - Each module has an on/off switch, and a module that is off uses no CPU. By default every module is on except pitch correction.
-  - The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long gain reduction, and sets its own makeup gain to keep the voice as loud as before. The de-esser turns the top end down while sibilance stands out from the voice under it.
+  - The gate is a gentle expander. Pitch correction pulls the voice to the nearest note of a root and scale, and can add vibrato. The compressor releases more slowly after long gain reduction. The main and parallel compressors set their makeup gain from the first 10 seconds of active audio. The de-esser turns the top end down while sibilance stands out from the voice under it.
   - The EQ has a low band, a mid band with adjustable frequency and a high band. Saturation has Console and Tube styles, runs at 2x oversampling and has a mix control for parallel saturation. Presence and air give quiet detail the full boost and hold back on loud peaks and S sounds.
   - The doubler adds two drifting copies, one on the left and one on the right. The parallel compressor blends in a heavily compressed copy at the same loudness.
-  - The multiband compressor works on three bands, each around its own typical level: it raises the quiet parts (upward) and turns down the loud parts (downward), at the same loudness.
+  - The multiband compressor learns a threshold for each of its three bands during the first 10 seconds of active audio. It raises quiet parts and turns down loud parts relative to those thresholds.
   - The delay and reverb come after the compressors, so their tails are not compressed. The delay follows the project tempo or runs in milliseconds, in ping-pong, stereo or mono, with filters, ducking, tape wow and drive. The reverb is a plate or a hall, with pre-delay, filters, width and ducking.
   - The resonance cut turns down narrow peaks that stand out around a chosen frequency, with a delta switch to hear what it removes. The limiter keeps peaks under a ceiling with 1.5 ms of lookahead.
   - 6.5 ms of latency, 17 ms with the defaults, which REAPER compensates for. Pitch correction adds 6 to 25 ms at 48 kHz, depending on Pitch range, and the resonance cut 512 samples.
@@ -149,6 +150,7 @@ tu_rdb = alloc(8192); tu_ddb = alloc(512); tu_dnb = alloc(512);
 tu_mkb = alloc(64);
 tu_grs = alloc(24); tu_gra = alloc(24); tu_grh = alloc(24); tu_grhl = alloc(24);
 tu_grg = alloc(24); tu_grc = alloc(24); tu_grold = alloc(24); tu_gron = alloc(24);
+tu_gre = alloc(24); tu_grsinc = alloc(24); tu_gredge = alloc(24);
 tu_mdf = alloc(512); tu_df7 = alloc(16); tu_allow = alloc(16); tu_smask = alloc(16);
 tu_tab = alloc(1025 * 32);
 ca.gst = alloc(96); cb.gst = alloc(96);  // auto gain: the static curve's gain at each level
@@ -512,20 +514,20 @@ function tu_vparams() local(u1, u2, wk) (
   tu_vr = 2 ^ (tu_ssh / 12);
   u1 = min(max((0.004 * srate - tu_sp) / (0.0015 * srate), 0), 1);
   u2 = min(max(1 - (abs(tu_ssh) - 0.5), 0), 1);
-  wk = 1 + 0.5 * u1 * u2;
+  tu_vext = 0.5 * u1 * u2; wk = 1 + tu_vext;
   tu_vh = wk * tu_sp; tu_vps = tu_sp / tu_vr;
-  tu_vg = sqrt(1 / tu_vr) / wk;  // overlap of wk: coherent; the rest of the density: power
-  tu_vc = tu_vps / tu_vh;
+  tu_vc = 1 / tu_vr; tu_vg = sqrt(tu_vc);
 );
 function tu_reset() (
   memset(tu_rl, 0, 6 * 65536 + 2 * 4096 + 1024);
   memset(tu_mkb, 0, 64);
-  memset(tu_grs, 0, 8 * 24);
+  memset(tu_grs, 0, 11 * 24);
   tu_n = 0; tu_wd = 0; tu_stu = 0;
   tu_z1 = tu_z2 = tu_z3 = tu_z4 = tu_z5 = tu_z6 = 0;
   tu_voiced = 0; tu_wasv = 0; tu_per = tu_puv; tu_taup = 0; tu_uvc = 0; tu_hold = 0; tu_cand = 0;
   tu_nmk = 0; tu_mkl = 0; tu_mkv = 0;
   tu_corr = 0; tu_age = 0; tu_vph = 0; tu_vd = s_tvdep; tu_tgt = -1000; tu_shift = 0; tu_gl1 = tu_gl2 = 0; tu_pcp = 0;
+  tu_join_pos = 1;
   tu_snext = -1000000000; tu_delta = 0; tu_nold = 0; tu_rgm = 0; tu_hl = 1; tu_sp = tu_puv; tu_ssh = 0;
   tu_vparams();
 );
@@ -538,8 +540,11 @@ function tu_setup() local(kb, q, nrm) (
   tu_hopd = max(1, floor(0.002 * tu_fsd + 0.5)); tu_hop = tu_hopd / tu_fsd;
   tu_cvd = 1 - exp(-tu_hop / 0.05);  // vibrato depth glide, 50 ms
   tu_tmin = max(2, floor(tu_fsd / tu_fmax)); tu_tmax = ceil(tu_fsd / tu_fmin) + 1;
+  tu_tupper = tu_rng === 1 || tu_rng === 2 ? max(2, floor(tu_fsd / 1400)) : tu_tmin;
+  tu_tdip = min(tu_tmax, ceil(0.004 * tu_fsd));
   tu_lat = ceil(0.75 * srate / tu_fmin) + 17;
   tu_puv = floor(0.004 * srate + 0.5);
+  tu_join_step = 1 / (0.0008 * srate);
   tu_stspan = 2 * tu_lat + 4 * ceil(srate / tu_fmin) + 64;
   tu_gdec = exp(-500 / srate);  // note-change glide: two one-poles of 2 ms
   // 6th-order Butterworth low-pass at 3 kHz for the detector: 3 biquads, bilinear with prewarp
@@ -574,7 +579,7 @@ function tu_nearest(target, limit) local(best, bd, m, q, mk, k, mo) (
 );
 // one decimated sample v; every hop, the period, the voicing and the correction
 function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, going, t2, tp, lo, hi, nb,
-  ap, vnow, y0, y1, y2, den, fr, p0, wf, r0, bf, e0f, q, bq, m, bt, bd, tchg, bn, oo, nn, ct, rs, alpha, dlt, uh, cv) (
+  prefer_short, ap, vnow, y0, y1, y2, den, fr, p0, wf, r0, bf, e0f, q, bq, m, bt, bd, tchg, bn, oo, nn, ct, rs, alpha, dlt, uh, cv) (
   wdi = tu_wd & 4095;
   tu_rdb[wdi] = v; tu_rdb[wdi + 4096] = v;
   tu_wd += 1;
@@ -598,7 +603,25 @@ function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, goi
       tu_dnb[tau] = cum > 0 ? dv * tau / cum : 1;
       tau += 1;
     );
-    best = -1; tau = tu_tmin;
+    // Estimate the depth of short-period dips between decimated samples. Otherwise
+    // a multiple of the true period can win just because it falls on a sample.
+    tau = tu_tupper;
+    loop(tu_tdip - tu_tupper,
+      tu_dnb[tau] < 0.4 && tu_ddb[tau] > 0 ? (
+        y0 = tu_ddb[tau - 1]; y1 = tu_ddb[tau]; y2 = tu_ddb[tau + 1];
+        y1 < y0 && y1 <= y2 ? (
+          den = (y0 - y1) + (y2 - y1);
+          tu_dnb[tau] *= max(0, 1 - 0.125 * (y0 - y2) * (y0 - y2) / (den * y1));
+        );
+      );
+      tau += 1;
+    );
+    // Mid and Low keep their normal analysis window. Above the range, require a clean dip.
+    best = -1; tau = tu_tupper;
+    while (best < 0 && tau < tu_tmin) (
+      tu_dnb[tau] < 0.06 && tu_dnb[tau] < tu_dnb[tau - 1] && tu_dnb[tau] <= tu_dnb[tau + 1] ? best = tau;
+      tau += 1;
+    );
     while (best < 0 && tau < tu_tmax) (
       tu_dnb[tau] < 0.15 ? (
         best = tau;
@@ -617,24 +640,26 @@ function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, goi
       loop(4, tu_dnb[tau] < tu_dnb[t2] ? t2 = tau; tau += 1; );
       tu_dnb[t2] < tu_dnb[best] - 0.05 ? ( best = t2; ) : ( going = 0; );
     );
-    // continuity: keep the previous period if it is nearly as good
+    // Keep the previous period if it is nearly as good.
     tu_voiced === 1 ? (
       tp = tu_taup / tu_dec;
       best > 1.4 * tp || best < tp / 1.4 ? (
-        lo = max(tu_tmin, floor(tp / 1.15)); hi = min(tu_tmax - 1, ceil(tp * 1.15));
+        lo = max(tu_tupper, floor(tp / 1.15)); hi = min(tu_tmax - 1, ceil(tp * 1.15));
         nb = lo; tau = lo;
-        loop(hi - lo + 1, tu_dnb[tau] < tu_dnb[nb] ? nb = tau; tau += 1; );
-        tu_dnb[nb] < tu_dnb[best] + 0.1 ? best = nb;
+        loop(hi - lo + 1, tu_dnb[tau] < tu_dnb[nb] ? nb = tau; tau += 1;);
+        // A real octave leap also matches the old period. Prefer a clear shorter match.
+        prefer_short = best < tp / 1.4 && tu_dnb[best] < 0.04 && tu_dnb[best] < tu_dnb[nb] + 0.015;
+        !prefer_short && tu_dnb[nb] < tu_dnb[best] + 0.1 ? best = nb;
       );
     );
     ap = tu_dnb[best];
     vnow = (ap < (tu_voiced === 1 ? 0.3 : 0.2) && e0 > wy * 0.000001) ? 1 : 0;
-    // a voiced passage starts when two frames in a row agree on the period
-    tu_voiced === 0 ? (
-      vnow === 1 && !(tu_cand > 0 && abs(best - tu_cand) < 0.15 * tu_cand) ? vnow = 0;
-      tu_cand = (ap < 0.2 && e0 > wy * 0.000001) ? best : 0;
-    );
-    // and needs 3 unvoiced frames in a row to end; meanwhile it keeps its period
+    // Confirm onsets and large jumps over two frames. Hold the last pitch through a lone outlier.
+    vnow === 1 && (tu_voiced === 0 || best > 1.4 * tp || best < tp / 1.4) ? (
+      !(tu_cand > 0 && abs(best - tu_cand) < 0.15 * tu_cand) ? vnow = 0;
+      tu_cand = best;
+    ) : tu_cand = 0;
+    // Three unvoiced frames end the passage.
     vnow === 0 && tu_voiced === 1 ? (
       tu_uvc += 1;
       tu_uvc < 3 ? vnow = 2;
@@ -777,7 +802,7 @@ function tu_marks() local(lo, hi, bi, bv, ni, nv, i, xs, pol, pk, y0, y1, y2, de
 // changes, or the grain length jumps, the grains so far become "old" and the new ones fade in by 1 - (the
 // normalized weight of the old ones), so the two always sum to one. The first new grain keeps the old
 // read delay, so old and new content line up.
-function tu_synth() local(shg, want, going, rg, gh, gps, gg, gc, xf, bound, q, s, ga, slot) (
+function tu_synth() local(shg, want, going, rg, gh, gps, gg, gc, xf, bound, q, s, ga, slot, ext) (
   tu_t = tu_n - tu_lat;
   shg = tu_shift + tu_gl2;
   tu_voiced === 1 && tu_mkv === 1 && (tu_sp !== tu_per || tu_ssh !== shg) ? (
@@ -807,6 +832,7 @@ function tu_synth() local(shg, want, going, rg, gh, gps, gg, gc, xf, bound, q, s
         q = 0;
         loop(24, tu_gron[q] ? ( tu_grold[q] = 1; tu_nold += 1; ); q += 1; );
         tu_rgm = rg;
+        tu_join_pos = 0;
         tu_delta = max(tu_delta, -bound);
         rg ? (
           ga = tu_nearest(tu_t + 0.5 * gps - tu_delta, 10 ^ 300);
@@ -830,6 +856,14 @@ function tu_synth() local(shg, want, going, rg, gh, gps, gg, gc, xf, bound, q, s
       slot >= 0 ? (
         tu_gron[slot] = 1; tu_grold[slot] = 0; tu_grs[slot] = s; tu_gra[slot] = ga; tu_grh[slot] = gh;
         tu_grg[slot] = gg; tu_grc[slot] = gc;
+        // Average a two-period Hann over a box of width 2 * ext periods. At unison the
+        // windows still sum to one as they widen. Cache the centre and edge factors.
+        ext = rg ? tu_vext : 0;
+        tu_gre[slot] = ext;
+        ext > 0 ? (
+          tu_grsinc[slot] = sin($pi * ext) / ($pi * ext);
+          tu_gredge[slot] = 0.25 / ext;
+        );
         // left half: flat for the first grain of a regime (the fade comes from the old grains); a
         // grain whose left edge has passed (its length grew) rises over the time left, from zero
         tu_grhl[slot] = xf ? 0 : min(gh, s - tu_t + 1);
@@ -839,7 +873,7 @@ function tu_synth() local(shg, want, going, rg, gh, gps, gg, gc, xf, bound, q, s
   );
 );
 // the sum of the grains, into xl and xr
-function tu_output() local(ol, orr, nl, nr, sold, stereo, q, dt, wr, pos, ip, kr, st0, sl, sr, wgt, fade) (
+function tu_output() local(ol, orr, nl, nr, sold, stereo, q, dt, u, ext, z, wr, pos, ip, kr, st0, sl, sr, wgt, fade) (
   ol = orr = nl = nr = sold = 0;
   stereo = tu_n < tu_stu;
   q = 0;
@@ -850,14 +884,18 @@ function tu_output() local(ol, orr, nl, nr, sold, stereo, q, dt, wr, pos, ip, kr
         tu_gron[q] = 0;
         tu_grold[q] ? tu_nold -= 1;
       ) : (
-        dt >= 0 ? (
-          wr = 0.5 + 0.5 * cos($pi * dt / tu_grh[q]);
-        ) : tu_grhl[q] === 0 ? (
-          wr = 1;
-        ) : dt > -tu_grhl[q] ? (
-          wr = 0.5 + 0.5 * cos($pi * dt / tu_grhl[q]);
+        u = dt >= 0 ? dt / tu_grh[q] : tu_grhl[q] === 0 ? 0 : -dt / tu_grhl[q];
+        ext = tu_gre[q];
+        ext > 0 ? (
+          u *= 1 + ext;  // distance from the centre in periods
+          u <= 1 - ext ? (
+            wr = 0.5 + 0.5 * tu_grsinc[q] * cos($pi * u);
+          ) : (
+            z = max(0, 1 + ext - u);
+            wr = (z - sin($pi * z) / $pi) * tu_gredge[q];
+          );
         ) : (
-          wr = 0;
+          wr = u < 1 ? 0.5 + 0.5 * cos($pi * u) : 0;
         );
         wr > 0 ? (
           pos = tu_gra[q] + dt;
@@ -878,6 +916,14 @@ function tu_output() local(ol, orr, nl, nr, sold, stereo, q, dt, wr, pos, ip, kr
     q += 1;
   );
   fade = min(max(1 - sold, 0), 1);
+  // Uneven grain overlap can start the new sound above zero. Soften that
+  // step over 0.8 ms and leave an already smooth handoff alone.
+  tu_join_pos < 1 ? (
+    tu_join_pos == 0 && fade <= 0.00001 ? tu_join_pos = 1 : (
+      fade *= tu_join_pos * tu_join_pos * (3 - 2 * tu_join_pos);
+      tu_join_pos += tu_join_step;
+    );
+  );
   xl = ol + fade * nl;
   xr = orr + fade * nr;
 );
@@ -1071,12 +1117,9 @@ function sw_step(on) instance(m, w) (
   w = m <= 0 ? 0 : m >= 1 ? 1 : m * m * (3 - 2 * m);
 );
 
-// ---- auto gain of a compressor: makeup that keeps its output as loud as its input. It learns the input's
-// level distribution, as energy per 1 dB of detector level (-80 to +10 dB; blocks under -60 dB left
-// out; forgetting over 10 s), and the static curve's loss over it, so a change of threshold or ratio is
-// matched at once. A slow correction learns what attack and release change in that loss. Until half a
-// second of voice has been heard, the estimate leans on the prior: the curve's reduction at a detector
-// level of -7.5 dB, within 2 dB of the measured makeup of a sung and a spoken voice peaking near 0 dBFS.
+// ---- automatic makeup. Learn the distribution of input levels over the first 10 s above -60 dB.
+// Keep that reference so a louder section cannot drive the makeup up. Threshold and ratio changes
+// recalculate the curve's loss on the same distribution. The initial estimate uses -7.5 dB.
 function ag_reset() instance(hist, n, se, ne, si, so, pin, pout, ein, eout, gw, rn, cnt) (
   memset(hist, 0, 91);
   n = se = ne = si = so = pin = pout = ein = eout = cnt = 0; gw = rn = 1;
@@ -1109,47 +1152,53 @@ function ag_table(thr, sl) instance(gst, cnt, pr, tt, ts) local(b, o, r, g) (
   tt = thr; ts = sl; cnt = 0;
 );
 // the makeup in dB, and as a gain: the loss over the levels heard, times the correction, leaning on the prior at first
-function ag_est() instance(hist, gst, n, pin, pout, ein, eout, rn, cnt, pr, mk, mkg) local(k, sh, sg, cr) (
+function ag_est() instance(hist, gst, n, pin, pout, ein, eout, rn, cnt, pr, mk, mkg) local(k, sh, sg, cr, loss) (
   (cnt -= 1) <= 0 ? (
     cnt = 8;
     sh = sg = 0; k = 0;
     loop(91, sh += hist[k]; sg += hist[k] * gst[k]; k += 1; );
     rn = sg > 0 ? sh / sg : 1;
   );
-  cr = eout > 0 && pin > 0 ? min(max(ein * pout / (eout * pin), 0.125), 8) : 1;
-  mk = (n * max(k10 * log(rn * cr), 0) + ag_n0 * pr) / (n + ag_n0);
+  cr = eout > 0 && ein > 0 && pin > 0 && pout > 0 ? min(max(ein * pout / (eout * pin), 0.125), 8) : 1;
+  // As the curve flattens, fade out the timing correction learned at a stronger setting.
+  loss = max(k10 * log(rn), 0);
+  cr = k10 * log(cr);
+  pout > 0 && pin > pout ? cr *= min(1, loss / max(k10 * log(pin / pout), 0.1)) : cr = 0;
+  mk = (n * max(loss + cr, 0) + ag_n0 * pr) / (n + ag_n0);
   mkg = exp(mk * db20);
+);
+// Keep the learning clock in the original sample rate's units through rate changes.
+function ag_clock() (
+  ag_rate <= 0 ? ag_rate = srate;
+  ag_step = ag_rate / srate;
+  ag_nmax = floor(10 * ag_rate / 16);
+  ag_n0 = floor(0.5 * ag_rate / 16);
 );
 // per sample (inline in @sample): se and ne sum the detector's power, si and so the audio's energy, plain
 // and through the compressor's gain
 // every 16 samples: follow the curve, learn from the block, then estimate
-function ag_tick() instance(hist, gst, n, se, ne, si, so, pin, pout, ein, eout, gw, th, s, tt, ts) local(em, b, c, k) (
-  tt !== th || ts !== s ? this.ag_table(th, s);
-  em = ne > 0 ? se / ne : 0;
-  em > 0.000001 ? (
-    b = min(max(floor(k10 * log(em)) + 80, 0), 90);
-    c = n < ag_nmax ? 1 / (n + 1) : ag_c;
-    // a plain sum for the first 10 s, then older blocks count less by growing the new ones' weight
-    n >= ag_nmax ? (
-      gw /= 1 - ag_c;
-      gw > 10 ^ 20 ? ( k = 0; loop(91, hist[k] /= gw; k += 1; ); gw = 1; );  // within float32, for @serialize
+function ag_tick() instance(hist, gst, n, se, ne, si, so, pin, pout, ein, eout, gw, th, s, tt, ts, cnt) local(b, c, changed) (
+  changed = tt !== th || ts !== s;
+  changed ? this.ag_table(th, s);
+  n < ag_nmax ? (
+    ne > 0 && se > 0.000001 * ne ? (
+      b = min(max(floor(k10 * log(se / ne)) + 80, 0), 90);
+      hist[b] += se * gw * ag_step;
+      n += ag_step;
+      c = ag_step / n;
+      pin += c * (se - pin); pout += c * (se * gst[b] - pout);
+      ein += c * (si - ein); eout += c * (so - eout); si = so = 0;
+      n >= ag_nmax ? cnt = 0;  // include the final block before holding the reference
     );
-    hist[b] += se * gw;
-    // the static curve's loss over the blocks heard, with the settings of their time, against the
-    // measured loss (the audio's energy waits here through quiet blocks)
-    pin += c * (se - pin); pout += c * (se * gst[b] - pout);
-    ein += c * (si - ein); eout += c * (so - eout); si = so = 0;
-    n += 1;
-  );
-  se = ne = 0;
-  this.ag_est();
+    se = ne = 0;
+    this.ag_est();
+  ) : changed ? this.ag_est();
 );
 
 // ---- multiband compressor. Three bands, each squeezed around its own typical level: lifted by up to 4:1
 // (24 dB at most) from 4 dB under it, turned down 10:1 from 1 dB under it, 6 dB knees, both scaled by the
-// Upward and Downward amounts. The typical level is the band's mean detector power over the voice heard
-// (blocks under -60 dB left out; forgetting over 10 s). The makeup keeps the processed sound as loud as
-// the plain bands: the energy of each band's level distribution, through the curve, against without it.
+// Upward and Downward amounts. The typical level is the band's mean detector power over the first 10 s
+// above -60 dB. Estimate makeup from the combined energy before and after the curves.
 // Split: Linkwitz-Riley 24 dB/oct at 120 Hz and 2.5 kHz, each section a Butterworth state-variable filter.
 // The low band also passes the 2.5 kHz all-pass, so the three bands add up to an all-pass.
 function xo_run(x) instance(sa1, sa2, sb1, sb2, sc1, sc2, sd1, sd2, se1, se2, sf1, sf2, sg1, sg2, lo, mi, hi)
@@ -1193,7 +1242,7 @@ function mb_red(v, td) local(o) (
 // (no logarithm at or under the lift's cap) is held for the lookahead, then moves with an attack of a
 // third of it and the release from the setting.
 function mb_det(e) instance(se, p, tu, td, ecap, pk, hold, gr) local(t, v) (
-  se += e;
+  mb_n < ag_nmax ? se += e;
   p += (e - p) * mb_crms;
   v = max(p, 0.25 * e);
   t = v <= ecap ? -mb_cap : v > 0 ? ( v = k10 * log(v); mb_red(v, td) - mb_lift(v, tu); ) : 0;
@@ -1231,35 +1280,32 @@ function mb_table() instance(hist, gst, tu, td) local(b, v, g) (
 // the makeup: the curve's loss over the levels heard, times the measured loss against the curve's over
 // the same blocks (which covers attack and release), the latter counting fully after half a second
 function mb_est() local(rn, cr) (
+  mb_last_up = mb_au; mb_last_dn = mb_ad;
   mbl.mb_thr(); mbm.mb_thr(); mbh.mb_thr();
   mb_hs = mb_hg = 0;
   mbl.mb_table(); mbm.mb_table(); mbh.mb_table();
   rn = mb_hg > 0 ? mb_hs / mb_hg : 1;
-  cr = mb_eout > 0 && mb_pin > 0 ? min(max(mb_ein * mb_pout / (mb_eout * mb_pin), 0.125), 8) : 1;
-  mb_mkt = min(max(sqrt(rn * exp(log(cr) * mb_n / (mb_n + ag_n0))), 0.125), 8);
+  cr = mb_eout > 0 && mb_ein > 0 && mb_pin > 0 && mb_pout > 0 ? min(max(mb_ein * mb_pout / (mb_eout * mb_pin), 0.125), 8) : 1;
+  // Upward and downward gain can cancel. Fade the correction by the amounts near zero.
+  cr = log(cr) * min(1, 10 * max(mb_au, mb_ad));
+  mb_mkt = min(max(sqrt(rn * exp(cr * mb_n / (mb_n + ag_n0))), 0.125), 8);
 );
 function mb_learn(em) instance(hist, gst, tot) local(b) (
   b = min(max(floor(k10 * log(em + tiny)) + 80, 0), 90);
-  hist[b] += em * mb_gw; tot += em * mb_gw;
+  hist[b] += em * mb_gw * ag_step; tot += em * mb_gw * ag_step;
   mb_bi += em; mb_bo += em * gst[b];
 );
 // every 16 samples: learn from the block, and every 16 blocks estimate again
-function mb_tick() local(e0, e1, e2, c, k) (
+function mb_tick() local(e0, e1, e2, c) (
   e0 = mbl.se * 0.0625; e1 = mbm.se * 0.0625; e2 = mbh.se * 0.0625;
   mbl.se = mbm.se = mbh.se = 0;
   e0 + e1 + e2 > 0.000001 ? (
-    c = mb_n < ag_nmax ? 1 / (mb_n + 1) : ag_c;
-    // a plain sum for the first 10 s, then older blocks count less by growing the new ones' weight
-    mb_n >= ag_nmax ? (
-      mb_gw /= 1 - ag_c;
-      mb_gw > 10 ^ 20 ? (  // within float32, for @serialize
-        k = 0; loop(91, mbl.hist[k] /= mb_gw; mbm.hist[k] /= mb_gw; mbh.hist[k] /= mb_gw; k += 1; );
-        mbl.tot /= mb_gw; mbm.tot /= mb_gw; mbh.tot /= mb_gw; mb_ws /= mb_gw; mb_gw = 1;
-      );
-    );
+    mb_n += ag_step;
+    c = ag_step / mb_n;
+    mb_n >= ag_nmax ? mb_cnt = 0;
     mb_bi = mb_bo = 0;
     mbl.mb_learn(e0); mbm.mb_learn(e1); mbh.mb_learn(e2);
-    mb_ws += mb_gw; mb_n += 1;
+    mb_ws += mb_gw * ag_step;
     // the curve's loss over these blocks against the measured one (the audio's energy waits here
     // through quiet blocks)
     mb_pin += c * (mb_bi - mb_pin); mb_pout += c * (mb_bo - mb_pout);
@@ -1543,7 +1589,13 @@ function tick() (
   );
   cm.m > 0 ? ca.ag_tick();
   pc.m > 0 ? cb.ag_tick();
-  mb.m !== 0 ? mb_tick();
+  mb.m !== 0 ? (
+    mb_n < ag_nmax ? mb_tick() : (
+      mb_last_up !== mb_au || mb_last_dn !== mb_ad ? (
+        (mb_cnt -= 1) <= 0 ? ( mb_cnt = 16; mb_est(); );
+      );
+    );
+  );
   dk_on = (dy_run && (dy_dk > 0 || s_dyduck > 0)) || (rv_run && (rv_dk > 0 || s_rvduck > 0));
   dk_on ? dk_tick() : ( dk_e = dk_p = 0; dk_ref = -1000; );
   dy_run ? dy_tick();
@@ -1626,8 +1678,7 @@ gt_hold = floor(0.02 * srate + 0.5) + lsamp;
 // compressor: 6 dB knee
 c_hup = 1 - exp(-1 / srate);
 c_hdn = 1 - exp(-1 / (3 * srate));
-// auto gain: learning over the first 10 s, then forgetting over 10 s; a prior worth half a second
-ag_nmax = floor(10 * srate / 16); ag_c = 1 / ag_nmax; ag_n0 = floor(0.5 * srate / 16);
+ag_clock();
 // parallel compressor: 1 ms lookahead, attack a third of it, 100 ms release
 pc_la = floor(0.001 * srate + 0.5);
 pc_catt = 1 - exp(-3 / pc_la);
@@ -1740,7 +1791,10 @@ ag_ver === 1 || ag_ver === 2 ? (
     file_var(0, mb_n); file_var(0, mb_gw); file_var(0, mb_ws);
     file_var(0, mb_pin); file_var(0, mb_pout); file_var(0, mb_ein); file_var(0, mb_eout);
   ) : mb_forget();
+  // The optional trailing rate keeps older projects readable.
+  file_avail(0) === 0 ? ( ag_rate = srate; ) : file_var(0, ag_rate);
   file_avail(0) >= 0 ? (
+    ag_clock();
     ag_ok = 1;
     ca.cnt = 0; ca.ag_est(); cm_mkg = ca.mkg;
     cb.cnt = 0; cb.ag_est(); pc_mkg = cb.mkg;
@@ -1888,7 +1942,7 @@ cm.m !== s_cm ? (
 cm.m > 0 ? (
   ca.th !== s_cthr || ca.s !== cm_slope ? ca.cv_glide(s_cthr, cm_slope);
   e = max(ck0.hilbert_pow(xl), ck1.hilbert_pow(xr));
-  ca.se += e; ca.ne += 1;
+  ca.n < ag_nmax ? ( ca.se += e; ca.ne += 1; );
   e < ca.lin ? t = 0 : ( o = k10 * log(e) - ca.th; t = o >= 3 ? ca.s * o : o > -3 ? ca.s * sqr(o + 3) / 12 : 0; );
   cm_h += (min(cm_gr * 0.1, 1) - cm_h) * (cm_gr * 0.1 > cm_h ? c_hup : c_hdn);
   t > cm_gr ? (
@@ -1935,7 +1989,7 @@ gd_w = (gd_w + 1) & GDM;
 // the compressor's gain, and the auto gain's makeup gliding to its estimate
 cm.m > 0 ? (
   gc = exp(-cm_g * db20);
-  e = xl * xl + xr * xr; ca.si += e; ca.so += e * (gc * gc);
+  ca.n < ag_nmax ? ( e = xl * xl + xr * xr; ca.si += e; ca.so += e * (gc * gc); );
   cm_mkg !== ca.mkg ? ( cm_mkg += (ca.mkg - cm_mkg) * c_sm; abs(ca.mkg - cm_mkg) < 0.00001 * ca.mkg ? cm_mkg = ca.mkg; );
   g = 1 + cm.w * (gc * cm_mkg - 1); xl *= g; xr *= g;
 );
@@ -2037,7 +2091,7 @@ pc.m !== s_pc ? (
 pc.m > 0 ? (
   cb.th !== s_pthr || cb.s !== pc_slope ? cb.cv_glide(s_pthr, pc_slope);
   e = max(pk0.hilbert_pow(xl), pk1.hilbert_pow(xr));
-  cb.se += e; cb.ne += 1;
+  cb.n < ag_nmax ? ( cb.se += e; cb.ne += 1; );
   e < cb.lin ? t = 0 : ( o = k10 * log(e) - cb.th; t = o >= 3 ? cb.s * o : o > -3 ? cb.s * sqr(o + 3) / 12 : 0; );
   t >= pc_pk ? ( pc_pk = t; pc_hold = pc_la; ) : pc_hold > 0 ? pc_hold -= 1 : pc_pk = t;
   pc_pk > pc_gr ? pc_gr += (pc_pk - pc_gr) * pc_catt : (
@@ -2051,7 +2105,7 @@ xl = pa_b[j]; xr = pa_b[1024 + j];
 pa_w = (pa_w + 1) & 1023;
 pc.m > 0 ? (
   gc = exp(-pc_gr * db20);
-  e = xl * xl + xr * xr; cb.si += e; cb.so += e * (gc * gc);
+  cb.n < ag_nmax ? ( e = xl * xl + xr * xr; cb.si += e; cb.so += e * (gc * gc); );
   pc_mkg !== cb.mkg ? ( pc_mkg += (cb.mkg - pc_mkg) * c_sm; abs(cb.mkg - pc_mkg) < 0.00001 * cb.mkg ? pc_mkg = cb.mkg; );
   pc_mx !== pc_mxt ? ( pc_mx += (pc_mxt - pc_mx) * c_sm; abs(pc_mxt - pc_mx) < 0.00001 ? pc_mx = pc_mxt; );
   g = 1 + pc.w * pc_mx * (gc * pc_mkg - 1); xl *= g; xr *= g;
@@ -2088,7 +2142,7 @@ mb.m !== 0 ? (
   ml = ba + bb + bc; ul = mg0 * ba + mg1 * bb + mg2 * bc;
   ba = mb_b[j + MBSZ]; bb = mb_b[j + 3 * MBSZ]; bc = mb_b[j + 5 * MBSZ];
   mr = ba + bb + bc; ur = mg0 * ba + mg1 * bb + mg2 * bc;
-  mb_si += ml * ml + mr * mr; mb_so += ul * ul + ur * ur;
+  mb_n < ag_nmax ? ( mb_si += ml * ml + mr * mr; mb_so += ul * ul + ur * ur; );
   ul = ml + mb_mx * (mb_mk * ul - ml); ur = mr + mb_mx * (mb_mk * ur - mr);
   mb.w < 1 ? ( xl += mb.w * (ul - xl); xr += mb.w * (ur - xr); ) : ( xl = ul; xr = ur; );
 ) : mb_au !== mb_aut || mb_ad !== mb_adt ? mb_amounts(1);

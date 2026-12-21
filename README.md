@@ -58,7 +58,8 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 ### Pitch
 
 - **BP Band Shift**: a multiband frequency shifter. It shifts the mid band, the mid and high bands or the full signal by a fixed number of hertz, with Linkwitz-Riley crossovers, input and output filters, a dry/wet mix and an opposite shift on the right channel for stereo width. MIDI notes can control the shift, with glide and pitch bend. The shifter runs at 2x oversampling.
-- **BP Live Tune**: real-time pitch correction for vocals and monophonic instruments. It corrects to a key and scale or to MIDI notes, with correction time, per-note settings, formant preservation, formant shift and vibrato controls. Transpose and reference pitch are adjustable. Latency is 6 to 25 ms at 48 kHz, depending on the pitch range you choose.
+- **BP Harmony** adds up to eight voices to a single vocal. Choose a key and scale for automatic harmony or play chords via MIDI. MIDI over automatic returns to automatic harmony when you release all keys and the sustain pedal. Each voice has its own level, pan, pitch, formant, vibrato, filter and delay.
+- **BP Live Tune**: real-time pitch correction for vocals and monophonic instruments. It corrects to a key and scale or to MIDI notes, with correction time, per-note settings, formant preservation, formant shift and vibrato controls. Held keys follows the most recently pressed MIDI key and returns to the previous one on release. Transpose and reference pitch are adjustable. Latency is 6 to 25 ms at 48 kHz, depending on the pitch range you choose.
 - **BP Remap**: polyphonic pitch correction and remapping. It snaps the notes in polyphonic audio to a key and scale or to MIDI notes, or maps each pitch class to another. MIDI notes can also gate the audio. Other controls include transpose, expression, portamento and tone balance, and you can limit the processing to a note range or to the mid band. Useful to move a sample or a loop into the key of your song.
 
 ### Space
@@ -78,7 +79,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 
 ### Vocal
 
-- **BP Vocal Strip**: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Each module has an on/off switch. Useful to get a vocal mix done in a few seconds.
+- **BP Vocal Strip**: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Each module has an on/off switch. The compressors learn makeup gain and multiband thresholds from the first 10 seconds of active audio.
 
 ## Scripts
 
