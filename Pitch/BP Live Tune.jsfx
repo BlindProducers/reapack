@@ -1,10 +1,9 @@
 desc:BP Live Tune
 author: Blind Producers
-version: 1.5
+version: 1.7
 tags: pitch correction tuner vocal formant vibrato midi
 changelog:
-  Reduce graininess and octave errors on high notes. Smooth transitions that could cause clicks.
-  Follow MIDI events at their sample positions. Held keys follows the last key pressed and returns to the previous held key on release.
+  Reject brief pitch jumps on sustained notes. Follow slides sooner at 0 ms without extra latency.
 about:
   Real-time pitch correction for vocals and monophonic instruments.
   - Corrects to the nearest note of a key and scale, or to the notes held on its MIDI input. Each note can follow the scale, be turned on or off, or be left free.
@@ -53,8 +52,8 @@ out_pin:right output
 //
 // Detector. The mono input is low-passed at 3 kHz (6th-order Butterworth) and decimated to about
 // 12 kHz. Every ~2 ms a YIN difference function (cumulative-mean normalized) over the newest
-// 1.25 periods finds the period: the first dip below 0.15, an octave-up guard, and a continuity
-// rule that keeps the previous period when it is nearly as good. The period is refined at the full
+// 1.25 periods finds the first dip below 0.15. Check for a deeper dip nearby, octave errors
+// and continuity with the last period. Refine the chosen period at the full
 // rate with a parabola. Note starts and large jumps need two matching frames. Three
 // unvoiced frames end a voiced passage.
 //
@@ -71,7 +70,8 @@ out_pin:right output
 //
 // Correction. The detector updates the pitch every frame. MIDI changes the target at the
 // event sample using the most recent voiced pitch. Held keys follows the last press. Any
-// octave uses the held pitch classes as a scale. Two 2 ms filters smooth changes of target.
+// octave uses the held pitch classes as a scale. At 0 ms, steady slides can advance the
+// scale target slightly. The correction still uses the measured pitch.
 // Latency is 0.75 periods of the range's lowest pitch plus the interpolator's half length.
 
 NT = 32; NPH = 1024; NBAND = 5; IH = 17; LATK = 0.75;
@@ -174,6 +174,7 @@ function reset_state() (
   voiced = 0; was_voiced = 0; per = p_uv; taup = 0; uvc = 0; hold = 0; cand = 0;
   nmk = 0; mk_last = 0; mk_valid = 0;
   corr = 0; tgt = -1000; age = 0; vc1 = 0; vc2 = 0; vph = 0; shift = 0; gl1 = 0; gl2 = 0; pc_prev = 0;
+  pending_note = -1000; prev1 = prev2 = prev3 = prev4 = 0;
   join_pos = 1;
   s_next = -1000000000; delta = 0; nold = 0; rgm = 0; h_last = 1; sp_ = p_uv; sshift = 0;
   nheld = 0; mq_w = 0; mq_r = 0; use_midi = 0; midi_changed = 0;
@@ -193,7 +194,9 @@ function setup_rate() local(kb, q, nrm) (
   join_step = 1 / (0.0008 * srate);
   stspan = 2 * lat + 4 * ceil(srate / fmin) + 64;
   a3 = 1 - exp(-2 * $pi * 3 * hop_s);
-  gdec = exp(-500 / srate);   // note-change glide: two one-poles of 2 ms
+  normal_decay = exp(-500 / srate);  // two one-poles of 2 ms
+  fast_decay = exp(-1250 / srate);   // 0.8 ms for nearby scale changes at 0 ms
+  gdec = normal_decay;
   // 6th-order Butterworth low-pass at 3 kHz: 3 biquads, bilinear with prewarp
   kb = tan($pi * 3000 / srate);
   q = 1 / (2 * cos($pi / 12)); nrm = 1 / (1 + kb / q + kb * kb);
@@ -229,6 +232,16 @@ function nearest_mark(target, limit) local(best, bd, m, q, mk, k, mo) (
   best;
 );
 
+// Lag with the lowest normalized difference in an inclusive range.
+function best_lag(first, last) local(k, result) (
+  result = first; k = first + 1;
+  loop(last - first,
+    DNB[k] < DNB[result] ? result = k;
+    k += 1;
+  );
+  result;
+);
+
 // is note nn (any octave when miditgt is 1) a target?
 function note_ok(nn) local(pcn) (
   pcn = nn - 12 * floor(nn / 12);
@@ -257,25 +270,51 @@ function release_keys(key_id, whole_channel) local(src, dst, id, matched) (
   matched;
 );
 
+// Estimate where a steady slide is heading from four consecutive pitch steps.
+// The slowest step limits the advance so a single spike cannot drive it.
+function slide_pitch(pitch) local(d1, d2, d3, d4, pace, lead) (
+  d1 = pitch - prev1; d2 = prev1 - prev2; d3 = prev2 - prev3; d4 = prev3 - prev4;
+  d1 * d2 > 0 && d2 * d3 > 0 && d3 * d4 > 0 ? (
+    pace = min(min(abs(d1), abs(d2)), min(abs(d3), abs(d4)));
+    pace > 0.015 ? (
+      lead = min(0.18, 5 * pace);
+      pitch += d1 > 0 ? lead : -lead;
+    );
+  );
+  pitch;
+);
+
 function correct_pitch(frame) local(was_midi, best_t, bd, tchg, base_n, oo, nn, nc, dd_, ad,
-  hh, found, fl, od, ctarget, rs, uh, alpha, dlt) (
+  fast_scale, aim, keep, margin, hh, found, fl, od, ctarget, rs, uh, alpha, dlt) (
   was_midi = use_midi;
   use_midi = miditgt > 0 && nheld > 0;
+  fast_scale = ctime == 0 && !use_midi && !was_midi && passthru == 0 && gnv == 1;
+  aim = fast_scale && frame && age > 0.03 && ap < 0.06 ? slide_pitch(mv) : mv;
+  frame ? (prev4 = prev3; prev3 = prev2; prev2 = prev1; prev1 = mv;);
   best_t = -1000; bd = 1000000000; tchg = 0;
   use_midi && miditgt == 2 ? (
     best_t = HELD[nheld - 1] & 127;
   ) : (
-    base_n = floor(mv + 0.5);
+    base_n = floor(aim + 0.5);
     oo = -12;
     loop(25,
       nn = base_n + oo;
-      (nn >= 0 && nn < 128 && note_ok(nn) && abs(nn - mv) < bd) ? (bd = abs(nn - mv); best_t = nn;);
+      (nn >= 0 && nn < 128 && note_ok(nn) && abs(nn - aim) < bd) ? (bd = abs(nn - aim); best_t = nn;);
       oo += 1;
     );
   );
   best_t > -1000 ? (
-    // Hysteresis only applies while the previous note remains an allowed target.
-    best_t != tgt && !(tgt > -1000 && abs(mv - tgt) < bd + 0.06 && note_ok(tgt)) ? (
+    keep = 0;
+    best_t != tgt && tgt > -1000 && note_ok(tgt) ? (
+      margin = 0.5 * (abs(aim - tgt) - bd);
+      // Keep MIDI timing independent of the scale tracker's confirmation frame.
+      use_midi || was_midi || abs(mv - tgt) >= 1.6 ? keep = margin < 0.03 : (
+        // Keep the six-cent dead band. Confirm uncertain crossings on the next frame.
+        keep = margin < 0.06 || (pending_note != best_t && (margin < (fast_scale ? 0.15 : 0.25) || ap > 0.08));
+      );
+    );
+    pending_note = keep && !use_midi && !was_midi ? best_t : -1000;
+    best_t != tgt && !keep ? (
       tchg = tgt > -1000;
       age = 0;
       // MIDI glides from the current pitch. Scale changes start from the sung pitch.
@@ -304,7 +343,7 @@ function correct_pitch(frame) local(was_midi, best_t, bd, tchg, base_n, oo, nn, 
     );
   ) : (
     tchg = tgt > -1000;
-    tgt = -1000; ctarget = 0;
+    tgt = pending_note = -1000; ctarget = 0;
   );
   // A MIDI event between detector frames changes the target without advancing the
   // correction or vibrato clocks twice. With zero correction time, start the glide now.
@@ -328,6 +367,7 @@ function correct_pitch(frame) local(was_midi, best_t, bd, tchg, base_n, oo, nn, 
   tchg ? (
     // the jump of a target change glides out, so the output pitch stays continuous
     dlt = pc_prev - (corr + cv);
+    gdec = fast_scale && abs(dlt) < 2.5 ? fast_decay : normal_decay;
     gl1 += dlt; gl2 += dlt;
   );
   pc_prev = corr + cv;
@@ -425,10 +465,12 @@ ncount % dec == dec - 1 ? (
       DNB[tau] = cum > 0 ? dv * tau / cum : 1;
       tau += 1;
     );
-    // Estimate the depth of short-period dips between decimated samples. Otherwise
-    // a multiple of the true period can win just because it falls on a sample.
+    // Interpolate short periods and the region around the current pitch. A strong
+    // harmonic can make even a low note's dip narrow enough to fall between samples.
+    tp = taup / dec;
+    dip_end = voiced ? min(tmax, max(tdip, ceil(1.25 * tp))) : tdip;
     tau = tupper;
-    loop(tdip - tupper,
+    loop(dip_end - tupper,
       DNB[tau] < 0.4 && DDB[tau] > 0 ? (
         y0 = DDB[tau - 1]; y1 = DDB[tau]; y2 = DDB[tau + 1];
         y1 < y0 && y1 <= y2 ? (
@@ -452,33 +494,41 @@ ncount % dec == dec - 1 ? (
       tau += 1;
     );
     best < 0 ? (
-      best = tmin; tau = tmin;
-      loop(tmax - tmin, DNB[tau] < DNB[best] ? best = tau; tau += 1;);
+      best = best_lag(tmin, tmax - 1);
+    ) : DNB[best] > 0.02 && (!voiced || best < 1.4 * tp) ? (
+      // A harmonic can produce a shallow dip just before the true period.
+      nb = best_lag(best, min(tmax - 1, floor(1.25 * best)));
+      DNB[nb] < DNB[best] - 0.02 && DNB[nb] <= DNB[nb + 1] ? best = nb;
     );
     // octave-up guard: a clearly deeper dip at twice the period means best was half the period
     going = 1;
     while (going && 2 * best + 2 < tmax) (
-      t2 = 2 * best - 2; tau = 2 * best - 1;
-      loop(4, DNB[tau] < DNB[t2] ? t2 = tau; tau += 1;);
+      t2 = best_lag(2 * best - 2, 2 * best + 2);
       DNB[t2] < DNB[best] - 0.05 ? (best = t2;) : (going = 0;);
     );
     // Keep the previous period if it is nearly as good.
     voiced == 1 ? (
-      tp = taup / dec;
       best > 1.4 * tp || best < tp / 1.4 ? (
-        lo = max(tupper, floor(tp / 1.15)); hi = min(tmax - 1, ceil(tp * 1.15));
-        nb = lo; tau = lo;
-        loop(hi - lo + 1, DNB[tau] < DNB[nb] ? nb = tau; tau += 1;);
+        nb = best_lag(max(tupper, floor(tp / 1.15)), min(tmax - 1, ceil(tp * 1.15)));
         // A real octave leap also matches the old period. Prefer a clear shorter match.
         prefer_short = best < tp / 1.4 && DNB[best] < 0.04 && DNB[best] < DNB[nb] + 0.015;
-        !prefer_short && DNB[nb] < DNB[best] + 0.1 ? best = nb;
+        // Alternating cycles can look like a note an octave lower. Accept a
+        // clean octave drop or a poor match at the old period.
+        doubled = abs(best - 2 * tp) < 0.1 * tp && DNB[best] > 0.025 && DNB[nb] < 0.26;
+        !prefer_short && (DNB[nb] < DNB[best] + 0.1 || doubled) ? best = nb;
+      ) : DNB[best] > 0.04 && abs(best - tp) > 0.035 * tp && abs(best - tp) < 0.2 * tp ? (
+        // If two nearby dips trade places, follow the one near the last period
+        // only while it remains a local minimum.
+        nb = best_lag(max(tupper, floor(tp * 0.97)), min(tmax - 1, ceil(tp * 1.03)));
+        DNB[nb] < DNB[best] + 0.035 && DNB[nb] < DNB[nb - 1] && DNB[nb] <= DNB[nb + 1] ? best = nb;
       );
     );
     ap = DNB[best];
     vnow = (ap < (voiced == 1 ? 0.3 : 0.2) && e0 > wy * 0.000001) ? 1 : 0;
-    // Confirm onsets and large jumps over two frames. Hold the last pitch through a lone outlier.
-    vnow == 1 && (voiced == 0 || best > 1.4 * tp || best < tp / 1.4) ? (
-      !(cand > 0 && abs(best - cand) < 0.15 * cand) ? vnow = 0;
+    // Confirm uncertain jumps of about a semitone as well as onsets and large leaps.
+    leap = !voiced || best > 1.4 * tp || best < tp / 1.4;
+    vnow && (leap || (ap > 0.1 && abs(best - tp) > max(1, 0.045 * tp))) ? (
+      !(cand > 0 && abs(best - cand) < (leap ? 0.15 : 0.06) * cand) ? vnow = 0;
       cand = best;
     ) : cand = 0;
     // Three unvoiced frames end the passage.
@@ -513,6 +563,7 @@ ncount % dec == dec - 1 ? (
       per = r0 - 3 + bq + fr;
       taup = per;
     );
+    vnow != 1 ? (pending_note = -1000; prev2 = prev1;);  // Break the slide on a missing frame.
     vnow == 2 ? (
       vnow = 1; hold = 1;   // held: period and correction keep their last values
     ) : (

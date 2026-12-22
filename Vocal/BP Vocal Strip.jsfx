@@ -1,10 +1,9 @@
 desc:BP Vocal Strip
 author: Blind Producers
-version: 1.2
+version: 1.3
 tags: vocal channel strip high-pass gate expander pitch correction compressor parallel compression multiband upward compression de-esser eq saturation doubler delay reverb resonance limiter
 changelog:
-  Reduce graininess and octave errors on high notes. Smooth transitions that could cause clicks.
-  Learn compressor makeup gain and multiband thresholds from the first 10 seconds of active audio so louder sections keep their level.
+  Update pitch correction to BP Live Tune 1.7. Hold notes more steadily and follow slides sooner at 0 ms without adding latency.
 about:
   A vocal channel strip: a complete vocal chain in one plugin. Useful to get a vocal mix done in a few seconds.
   - Modules, in signal order: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter.
@@ -475,9 +474,8 @@ function ai_reset() (
 // Synthesis (TD-PSOLA): Hann grains centred on the marks, laid out at the target period and read through
 // a 32-tap windowed sinc; unvoiced input is read continuously at the same delay. When the voicing changes
 // or the grain length jumps, the old grains fade by their own windows and the new ones by the rest.
-// Correction: a one-pole glide whose half-time is the correction time, reset at each new note; the
-// pitch jump of a note change glides out over 2 ms. The latency is 0.75 periods of the lowest pitch of
-// the range plus the interpolator's half length.
+// At 0 ms, steady slides can advance the scale target slightly. The correction still uses the
+// measured pitch. Latency is 0.75 periods of the range's lowest pitch plus 17 samples.
 function tu_i0(x) local(sum, term, y, k) (
   sum = 1; term = 1; y = x * x / 4; k = 1;
   loop(24, term *= y / (k * k); sum += term; k += 1; );  // later terms are under the sum's last bit
@@ -527,6 +525,7 @@ function tu_reset() (
   tu_voiced = 0; tu_wasv = 0; tu_per = tu_puv; tu_taup = 0; tu_uvc = 0; tu_hold = 0; tu_cand = 0;
   tu_nmk = 0; tu_mkl = 0; tu_mkv = 0;
   tu_corr = 0; tu_age = 0; tu_vph = 0; tu_vd = s_tvdep; tu_tgt = -1000; tu_shift = 0; tu_gl1 = tu_gl2 = 0; tu_pcp = 0;
+  tu_pending_note = -1000; tu_prev1 = tu_prev2 = tu_prev3 = tu_prev4 = 0;
   tu_join_pos = 1;
   tu_snext = -1000000000; tu_delta = 0; tu_nold = 0; tu_rgm = 0; tu_hl = 1; tu_sp = tu_puv; tu_ssh = 0;
   tu_vparams();
@@ -546,7 +545,9 @@ function tu_setup() local(kb, q, nrm) (
   tu_puv = floor(0.004 * srate + 0.5);
   tu_join_step = 1 / (0.0008 * srate);
   tu_stspan = 2 * tu_lat + 4 * ceil(srate / tu_fmin) + 64;
-  tu_gdec = exp(-500 / srate);  // note-change glide: two one-poles of 2 ms
+  tu_normal_decay = exp(-500 / srate);  // two one-poles of 2 ms
+  tu_fast_decay = exp(-1250 / srate);   // 0.8 ms for nearby scale changes at 0 ms
+  tu_gdec = tu_normal_decay;
   // 6th-order Butterworth low-pass at 3 kHz for the detector: 3 biquads, bilinear with prewarp
   kb = tan($pi * 3000 / srate);
   q = 1 / (2 * cos($pi / 12)); nrm = 1 / (1 + kb / q + kb * kb);
@@ -577,9 +578,34 @@ function tu_nearest(target, limit) local(best, bd, m, q, mk, k, mo) (
   (mk <= limit && abs(mk - target) < bd) ? ( bd = abs(mk - target); best = mk; );
   best;
 );
+// Lag with the lowest normalized difference in an inclusive range.
+function tu_best_lag(first, last) local(k, result) (
+  result = first; k = first + 1;
+  loop(last - first,
+    tu_dnb[k] < tu_dnb[result] ? result = k;
+    k += 1;
+  );
+  result;
+);
+
+// Estimate where a steady slide is heading from four consecutive pitch steps.
+// The slowest step limits the advance so a single spike cannot drive it.
+function tu_slide_pitch(pitch) local(d1, d2, d3, d4, pace, lead) (
+  d1 = pitch - tu_prev1; d2 = tu_prev1 - tu_prev2; d3 = tu_prev2 - tu_prev3; d4 = tu_prev3 - tu_prev4;
+  d1 * d2 > 0 && d2 * d3 > 0 && d3 * d4 > 0 ? (
+    pace = min(min(abs(d1), abs(d2)), min(abs(d3), abs(d4)));
+    pace > 0.015 ? (
+      lead = min(0.18, 5 * pace);
+      pitch += d1 > 0 ? lead : -lead;
+    );
+  );
+  pitch;
+);
+
 // one decimated sample v; every hop, the period, the voicing and the correction
-function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, going, t2, tp, lo, hi, nb,
-  prefer_short, ap, vnow, y0, y1, y2, den, fr, p0, wf, r0, bf, e0f, q, bq, m, bt, bd, tchg, bn, oo, nn, ct, rs, alpha, dlt, uh, cv) (
+function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, going, t2, tp, dip_end, nb,
+  prefer_short, doubled, leap, ap, vnow, y0, y1, y2, den, fr, p0, wf, r0, bf, e0f, q, bq, m, aim, bt, bd, tchg, bn, oo,
+  nn, keep, margin, ct, rs, alpha, dlt, uh, cv) (
   wdi = tu_wd & 4095;
   tu_rdb[wdi] = v; tu_rdb[wdi + 4096] = v;
   tu_wd += 1;
@@ -603,10 +629,12 @@ function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, goi
       tu_dnb[tau] = cum > 0 ? dv * tau / cum : 1;
       tau += 1;
     );
-    // Estimate the depth of short-period dips between decimated samples. Otherwise
-    // a multiple of the true period can win just because it falls on a sample.
+    // Interpolate short periods and the region around the current pitch. A strong
+    // harmonic can make even a low note's dip narrow enough to fall between samples.
+    tp = tu_taup / tu_dec;
+    dip_end = tu_voiced ? min(tu_tmax, max(tu_tdip, ceil(1.25 * tp))) : tu_tdip;
     tau = tu_tupper;
-    loop(tu_tdip - tu_tupper,
+    loop(dip_end - tu_tupper,
       tu_dnb[tau] < 0.4 && tu_ddb[tau] > 0 ? (
         y0 = tu_ddb[tau - 1]; y1 = tu_ddb[tau]; y2 = tu_ddb[tau + 1];
         y1 < y0 && y1 <= y2 ? (
@@ -630,33 +658,41 @@ function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, goi
       tau += 1;
     );
     best < 0 ? (
-      best = tu_tmin; tau = tu_tmin;
-      loop(tu_tmax - tu_tmin, tu_dnb[tau] < tu_dnb[best] ? best = tau; tau += 1; );
+      best = tu_best_lag(tu_tmin, tu_tmax - 1);
+    ) : tu_dnb[best] > 0.02 && (!tu_voiced || best < 1.4 * tp) ? (
+      // A harmonic can produce a shallow dip just before the true period.
+      nb = tu_best_lag(best, min(tu_tmax - 1, floor(1.25 * best)));
+      tu_dnb[nb] < tu_dnb[best] - 0.02 && tu_dnb[nb] <= tu_dnb[nb + 1] ? best = nb;
     );
     // octave-up guard: a clearly deeper dip at twice the period means best was half the period
     going = 1;
     while (going && 2 * best + 2 < tu_tmax) (
-      t2 = 2 * best - 2; tau = 2 * best - 1;
-      loop(4, tu_dnb[tau] < tu_dnb[t2] ? t2 = tau; tau += 1; );
-      tu_dnb[t2] < tu_dnb[best] - 0.05 ? ( best = t2; ) : ( going = 0; );
+      t2 = tu_best_lag(2 * best - 2, 2 * best + 2);
+      tu_dnb[t2] < tu_dnb[best] - 0.05 ? (best = t2;) : (going = 0;);
     );
     // Keep the previous period if it is nearly as good.
     tu_voiced === 1 ? (
-      tp = tu_taup / tu_dec;
       best > 1.4 * tp || best < tp / 1.4 ? (
-        lo = max(tu_tupper, floor(tp / 1.15)); hi = min(tu_tmax - 1, ceil(tp * 1.15));
-        nb = lo; tau = lo;
-        loop(hi - lo + 1, tu_dnb[tau] < tu_dnb[nb] ? nb = tau; tau += 1;);
+        nb = tu_best_lag(max(tu_tupper, floor(tp / 1.15)), min(tu_tmax - 1, ceil(tp * 1.15)));
         // A real octave leap also matches the old period. Prefer a clear shorter match.
         prefer_short = best < tp / 1.4 && tu_dnb[best] < 0.04 && tu_dnb[best] < tu_dnb[nb] + 0.015;
-        !prefer_short && tu_dnb[nb] < tu_dnb[best] + 0.1 ? best = nb;
+        // Alternating cycles can look like a note an octave lower. Accept a
+        // clean octave drop or a poor match at the old period.
+        doubled = abs(best - 2 * tp) < 0.1 * tp && tu_dnb[best] > 0.025 && tu_dnb[nb] < 0.26;
+        !prefer_short && (tu_dnb[nb] < tu_dnb[best] + 0.1 || doubled) ? best = nb;
+      ) : tu_dnb[best] > 0.04 && abs(best - tp) > 0.035 * tp && abs(best - tp) < 0.2 * tp ? (
+        // If two nearby dips trade places, follow the one near the last period
+        // only while it remains a local minimum.
+        nb = tu_best_lag(max(tu_tupper, floor(tp * 0.97)), min(tu_tmax - 1, ceil(tp * 1.03)));
+        tu_dnb[nb] < tu_dnb[best] + 0.035 && tu_dnb[nb] < tu_dnb[nb - 1] && tu_dnb[nb] <= tu_dnb[nb + 1] ? best = nb;
       );
     );
     ap = tu_dnb[best];
     vnow = (ap < (tu_voiced === 1 ? 0.3 : 0.2) && e0 > wy * 0.000001) ? 1 : 0;
-    // Confirm onsets and large jumps over two frames. Hold the last pitch through a lone outlier.
-    vnow === 1 && (tu_voiced === 0 || best > 1.4 * tp || best < tp / 1.4) ? (
-      !(tu_cand > 0 && abs(best - tu_cand) < 0.15 * tu_cand) ? vnow = 0;
+    // Confirm uncertain jumps of about a semitone as well as onsets and large leaps.
+    leap = !tu_voiced || best > 1.4 * tp || best < tp / 1.4;
+    vnow && (leap || (ap > 0.1 && abs(best - tp) > max(1, 0.045 * tp))) ? (
+      !(tu_cand > 0 && abs(best - tu_cand) < (leap ? 0.15 : 0.06) * tu_cand) ? vnow = 0;
       tu_cand = best;
     ) : tu_cand = 0;
     // Three unvoiced frames end the passage.
@@ -691,6 +727,7 @@ function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, goi
       tu_per = r0 - 3 + bq + fr;
       tu_taup = tu_per;
     );
+    vnow !== 1 ? (tu_pending_note = -1000; tu_prev2 = tu_prev1;);  // Break the slide on a missing frame.
     vnow === 2 ? (
       vnow = 1; tu_hold = 1;  // held: period and correction keep their last values
     ) : (
@@ -698,29 +735,37 @@ function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, goi
     );
     tu_voiced = vnow;
 
-    // correction: the nearest note of the scale, with a little hysteresis; a new note's correction starts
-    // from the sung pitch
+    // Use the slide estimate to choose the target and the measured pitch to correct it.
     tu_voiced === 1 && tu_hold === 0 ? (
       m = 69 + 12 * log(srate / tu_per / s_tref) / log(2);
       tu_wasv === 0 ? ( tu_corr = 0; tu_age = 0; tu_vph = 0; tu_tgt = -1000; tu_gl1 = tu_gl2 = 0; tu_pcp = 0; );
       bt = -1000; bd = 1000000000; tchg = 0;
-      bn = floor(m + 0.5);
+      aim = s_ttime === 0 && tu_age > 0.03 && ap < 0.06 ? tu_slide_pitch(m) : m;
+      tu_prev4 = tu_prev3; tu_prev3 = tu_prev2; tu_prev2 = tu_prev1; tu_prev1 = m;
+      bn = floor(aim + 0.5);
       oo = -12;
       loop(25,
         nn = bn + oo;
-        (nn >= 0 && nn < 128 && tu_allow[nn - 12 * floor(nn / 12)] === 1 && abs(nn - m) < bd) ? ( bd = abs(nn - m); bt = nn; );
+        (nn >= 0 && nn < 128 && tu_allow[nn - 12 * floor(nn / 12)] === 1 && abs(nn - aim) < bd) ? ( bd = abs(nn - aim); bt = nn; );
         oo += 1;
       );
       bt > -1000 ? (
-        tu_tgt > -1000 && bt !== tu_tgt && abs(m - tu_tgt) < bd + 0.06 ? (
-          0;  // keep the current target
-        ) : (
-          bt !== tu_tgt ? ( tu_tgt > -1000 ? tchg = 1; tu_age = 0; tu_corr = 0; );
-          tu_tgt = bt;
+        keep = 0;
+        bt !== tu_tgt && tu_tgt > -1000 && tu_allow[tu_tgt % 12] === 1 ? (
+          margin = 0.5 * (abs(aim - tu_tgt) - bd);
+          abs(m - tu_tgt) >= 1.6 ? keep = margin < 0.03 : (
+            keep = margin < 0.06 || (tu_pending_note !== bt && (margin < (s_ttime === 0 ? 0.15 : 0.25) || ap > 0.08));
+          );
+        );
+        tu_pending_note = keep ? bt : -1000;
+        bt !== tu_tgt && !keep ? (
+          tchg = tu_tgt > -1000;
+          tu_age = 0; tu_corr = 0; tu_tgt = bt;
         );
         ct = tu_tgt - m;
       ) : (
-        ct = 0;
+        tchg = tu_tgt > -1000;
+        tu_tgt = tu_pending_note = -1000; ct = 0;
       );
       rs = s_ttime / 1000;
       alpha = rs > 0 ? 1 - 2 ^ (-tu_hop / rs) : 1;
@@ -735,7 +780,11 @@ function tu_detect(v) local(wdi, wy, by, e0, et, cum, tau, x0, x1, dv, best, goi
         tu_vph -= floor(tu_vph);
       );
       // the jump of a target change glides out, so the output pitch stays continuous
-      tchg ? ( dlt = tu_pcp - (tu_corr + cv); tu_gl1 += dlt; tu_gl2 += dlt; );
+      tchg ? (
+        dlt = tu_pcp - (tu_corr + cv);
+        tu_gdec = s_ttime === 0 && abs(dlt) < 2.5 ? tu_fast_decay : tu_normal_decay;
+        tu_gl1 += dlt; tu_gl2 += dlt;
+      );
       tu_pcp = tu_corr + cv;
       tu_shift = tu_corr + cv;
       tu_age += tu_hop;
