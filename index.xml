@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="52c4c7d4225071a26a2e6525a80e0602e7e53be8">
+<index version="1" name="Blind Producers" commit="fc1ee920b473c788a6242e184ff2abdd23bde847">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -483,6 +483,26 @@ Follow MIDI events at their sample positions. Held keys follows the last key pre
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Space/BP%20Glacier.jsfx</source>
       </version>
     </reapack>
+    <reapack name="BP Throws.jsfx" type="effect" desc="BP Throws">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Send individual words or phrases to four delay or reverb slots. Automate a slot's level up for a word and back to zero to let the tail ring out. The dry signal stays at its original level.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Sliders 1 to 4 set the send levels. All start at zero. Sliders 5 to 8 select the effect for each slot. Slots using the same effect share its settings.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Telephone Delay filters the echoes and keeps the source's stereo position. Wide Delay offsets one side of a mono echo by up to 40 ms.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Ping Pong Delay has ten directions. At zero feedback the whole pattern plays once, including both sides.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Slap Delay has a mono time and separate left and right times in stereo.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Glacier Reverb uses BP Glacier's modulated reverb. A split-band de-esser reduces sibilance on the reverb send. Set its range to 0 dB to turn it off.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.4" author="Blind Producers" time="2026-12-22T10:08:34Z">
+        <changelog><![CDATA[First ReaPack release.]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/fc1ee920b473c788a6242e184ff2abdd23bde847/Space/BP%20Throws.jsfx</source>
+      </version>
+    </reapack>
   </category>
   <category name="Stereo">
     <reapack name="BP Haas Widener.jsfx" type="effect" desc="BP Haas Widener">
@@ -646,7 +666,8 @@ ReaPack
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Remap}: polyphonic pitch correction and remapping. It snaps the notes in polyphonic audio to a key and scale or to MIDI notes, or maps each pitch class to another. MIDI notes can also gate the audio. Other controls include transpose, expression, portamento and tone balance, and you can limit the processing to a note range or to the mid band. Useful to move a sample or a loop into the key of your song.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Space\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Alloy}: a 16-line room reverb with early reflections, combined with a bank of eight tuned resonators. The resonators are tuned to a key and chord, to a free pitch in hertz or to incoming MIDI notes, with their own decay, damping and inharmonicity. Strike sets how hard hits excite them, and Metal into room sends them into the reverb. Low cut and high cut filters and ducking on the wet signal, and pre-delay in milliseconds or note values.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Glacier}: an algorithmic reverb with size, decay, pre-delay, diffusion, modulation, damping, width and freeze, and low cut and high cut filters. A granular section plays grains from the reverb tail or the input, with grain size, density, pitch, reverse, stereo spread and feedback into the reverb.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Glacier}: an algorithmic reverb with size, decay, pre-delay, diffusion, modulation, damping, width and freeze, and low cut and high cut filters. A granular section plays grains from the reverb tail or the input, with grain size, density, pitch, reverse, stereo spread and feedback into the reverb.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Throws} sends individual words or phrases to four slots. Choose Telephone, Wide, Ping Pong or Slap Delay, or Glacier Reverb with a de-esser on its input. Automate each send independently and let the echoes and reverb ring out.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Stereo\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Haas Widener}: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Imager}: a multiband stereo imager with up to four bands, each with its own width and stereoize amount, and minimum or linear phase crossovers. Stereoize widens mono material with an all-pass filter chain instead of a delay, so it adds no echo or comb filtering. Only the side signal changes, so the mono sum always equals the input's. Correlation readouts for the whole output and each band, and the lowest correlation since playback started, can be read by a screen reader. Listen plays the mono sum or the side alone, and Solo band plays one band. Useful to widen a mix, keep the low end mono or give a mono sound some width.\sa180\par}
