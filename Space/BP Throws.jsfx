@@ -1,0 +1,969 @@
+desc:BP Throws
+author: Blind Producers
+version: 1.4
+tags: delay reverb throw vocal tempo
+changelog:
+  First ReaPack release.
+about:
+  Send individual words or phrases to four delay or reverb slots. Automate a slot's level up for a word and back to zero to let the tail ring out. The dry signal stays at its original level.
+  - Sliders 1 to 4 set the send levels. All start at zero. Sliders 5 to 8 select the effect for each slot. Slots using the same effect share its settings.
+  - Telephone Delay filters the echoes and keeps the source's stereo position. Wide Delay offsets one side of a mono echo by up to 40 ms.
+  - Ping Pong Delay has ten directions. At zero feedback the whole pattern plays once, including both sides.
+  - Slap Delay has a mono time and separate left and right times in stereo.
+  - Glacier Reverb uses BP Glacier's modulated reverb. A split-band de-esser reduces sibilance on the reverb send. Set its range to 0 dB to turn it off.
+options:maxmem=33554432 prealloc=*
+
+slider1:send1=0<0,100,0.1>Slot 1 level (%)
+slider2:send2=0<0,100,0.1>Slot 2 level (%)
+slider3:send3=0<0,100,0.1>Slot 3 level (%)
+slider4:send4=0<0,100,0.1>Slot 4 level (%)
+
+slider5:type1=1<0,5,1{Off,Telephone Delay,Wide Delay,Ping Pong Delay,Slap Delay,Glacier Reverb}>Slot 1 type
+slider6:type2=1<0,5,1{Off,Telephone Delay,Wide Delay,Ping Pong Delay,Slap Delay,Glacier Reverb}>Slot 2 type
+slider7:type3=1<0,5,1{Off,Telephone Delay,Wide Delay,Ping Pong Delay,Slap Delay,Glacier Reverb}>Slot 3 type
+slider8:type4=1<0,5,1{Off,Telephone Delay,Wide Delay,Ping Pong Delay,Slap Delay,Glacier Reverb}>Slot 4 type
+
+slider9:tel_feedback=35<0,95,0.1>Telephone Delay feedback (%)
+slider10:tel_low=300<40,3000,1:log>Telephone Delay low cut (Hz)
+slider11:tel_high=3400<1000,20000,1:log>Telephone Delay high cut (Hz)
+slider12:tel_slope=1<0,3,1{12 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct}>Telephone Delay slope
+slider13:tel_note=4<0,6,1{1 bar,1/2 dotted,1/2,1/4 dotted,1/4,1/8 dotted,1/8}>Telephone Delay division
+
+slider14:wide_feedback=35<0,95,0.1>Wide Delay feedback (%)
+slider15:wide_low=200<40,3000,1:log>Wide Delay low cut (Hz)
+slider16:wide_high=20000<1000,20000,1:log>Wide Delay high cut (Hz)
+slider17:wide_slope=1<0,3,1{12 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct}>Wide Delay slope
+slider18:wide_note=4<0,6,1{1 bar,1/2 dotted,1/2,1/4 dotted,1/4,1/8 dotted,1/8}>Wide Delay division
+slider19:wide_side=1<0,1,1{Left,Right}>Wide Delay delayed channel
+slider20:wide_ms=15<0,40,0.1>Wide Delay offset (ms)
+
+slider21:ping_feedback=35<0,95,0.1>Ping Pong Delay feedback (%)
+slider22:ping_low=300<40,3000,1:log>Ping Pong Delay low cut (Hz)
+slider23:ping_high=3000<1000,20000,1:log>Ping Pong Delay high cut (Hz)
+slider24:ping_slope=3<0,3,1{12 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct}>Ping Pong Delay slope
+slider25:ping_note=4<0,6,1{1 bar,1/2 dotted,1/2,1/4 dotted,1/4,1/8 dotted,1/8}>Ping Pong Delay division
+slider26:ping_direction=0<0,9,1{Left to right,Right to left,Bounce middle from left,Bounce middle from right,Center then left,Center then right,Widen from left,Widen from right,Double left then right,Double right then left}>Ping Pong Delay direction
+
+slider27:slap_feedback=0<0,95,0.1>Slap Delay feedback (%)
+slider28:slap_low=180<40,3000,1:log>Slap Delay low cut (Hz)
+slider29:slap_high=5000<1000,20000,1:log>Slap Delay high cut (Hz)
+slider30:slap_slope=1<0,3,1{12 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct}>Slap Delay slope
+slider31:slap_mode=0<0,1,1{Mono,Stereo}>Slap Delay mode
+slider32:slap_ms=100<20,250,0.1>Slap Delay mono time (ms)
+slider33:slap_left=80<20,250,0.1>Slap Delay left time (ms)
+slider34:slap_right=110<20,250,0.1>Slap Delay right time (ms)
+
+slider35:gl_size=55<0,100,0.1>Glacier size (%)
+slider36:gl_decay=3.5<0.1,100,0.01:log>Glacier decay (s)
+slider37:gl_pre=10<0,500,0.1>Glacier pre-delay (ms)
+slider38:gl_diff=85<0,100,0.1>Glacier diffusion (%)
+slider39:gl_mdepth=45<0,100,0.1>Glacier modulation depth (%)
+slider40:gl_mrate=0.5<0.05,5,0.01:log>Glacier modulation rate (Hz)
+slider41:gl_damp=6000<500,20000,1:log>Glacier damping (Hz)
+slider42:gl_lcut=80<20,2000,1:log>Glacier low cut (Hz)
+slider43:gl_hcut=14000<500,20000,1:log>Glacier high cut (Hz)
+slider44:gl_width=100<0,100,0.1>Glacier width (%)
+slider45:gl_ess=24<0,30,0.1>Glacier de-esser range (dB)
+slider46:gl_ess_hz=4500<2000,10000,1:log>Glacier de-esser frequency (Hz)
+slider47:gl_ess_thr=-15<-40,10,0.1>Glacier de-esser threshold (dB)
+
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+ext_nodenorm = 1;
+send_step = 1 / max(1, floor(0.003 * srate));
+fade_step = 1 / max(1, floor(0.020 * srate));
+param_samples = max(1, floor(0.010 * srate));
+offset_step = 1 / param_samples;
+release_step = 1 - exp(-1 / (0.080 * srate));
+wet_gain = 1;
+
+// Reserve Glacier's buffers first. At sample rates above 192 kHz,
+// shorten the maximum delay division to fit the JSFX memory limit.
+function gl_power2(x) ( 2 ^ ceil(log(x) / log(2)); );
+TSZ = gl_power2(0.42 * min(srate, 768000) + 16); TMSK = TSZ - 1;   // tank line
+DSZ = gl_power2(0.15 * min(srate, 768000) + 16); DMSK = DSZ - 1;   // diffuser channel
+PSZ = gl_power2(0.51 * min(srate, 768000) + 16); PMSK = PSZ - 1;   // pre-delay channel
+gl_memory = 16 * TSZ + 32 * DSZ + 2 * PSZ + 256;
+slap_size = min(131072, ceil(0.25 * srate));
+// Only the selected type reads each slot's send envelope.
+queue_size = 1024;
+ring_start = 8 * queue_size;
+ring_size = min(1047552, floor((33554432 - gl_memory - 8 * slap_size - 65536 - ring_start) / 28));
+wide_start = ring_start + 8 * ring_size;
+haas_start = wide_start + 4 * ring_size;
+haas_size = min(65536, ceil(0.040 * srate) + 4);
+
+// A Ping Pong slot holds up to four full divisions for one pass.
+ping_start = haas_start + 65536;
+pan_center = sqrt(0.5);
+pan_inner = sin($pi / 8);
+pan_outer = cos($pi / 8);
+// Four short stereo buffers, up to 250 ms per channel.
+slap_start = ping_start + 16 * ring_size;
+
+function setup_delay(base, channels, frames, is_ping) instance(stride, mono, pingpong, capacity) (
+  pingpong = is_ping;
+  capacity = frames;
+  stride = channels;
+  mono = channels == 1;
+  this.one.buf = base;
+  this.two.buf = base + stride * capacity;
+  this.three.buf = base + 2 * stride * capacity;
+  this.four.buf = base + 3 * stride * capacity;
+);
+tel.setup_delay(ring_start, 2, ring_size, 0);
+wide.setup_delay(wide_start, 1, ring_size, 0);
+ping.setup_delay(ping_start, 1, 4 * ring_size, 1);
+slap.setup_delay(slap_start, 2, slap_size, 0);
+
+function begin_send(index, value, enabled)
+instance(queue, count, event, goal, gain, running, valid)
+local(offset, v) (
+  queue = (index - 1) * 2 * queue_size;
+  goal = enabled ? value * 0.01 : 0;
+  !started ? gain = goal;
+  count = event = 0;
+  enabled ? (
+    while (count < queue_size && (offset = slider_next_chg(index, v)) > 0) (
+      queue[count] = offset;
+      queue[queue_size + count] = v * 0.01;
+      count += 1;
+    );
+  );
+  running = gain > 0 || goal > 0 || count > 0 || valid > 0;
+);
+
+// Pan each tap at constant power. Odd directions mirror the even ones.
+function pattern(direction, spacing)
+instance(mode, step, length, l1, r1, l2, r2, l3, r3, l4, r4)
+local(first, opposite) (
+  mode = direction;
+  step = spacing;
+  first = mode % 2;
+  opposite = 1 - first;
+  length = mode < 2 ? 2 : mode >= 4 && mode < 6 ? 3 : 4;
+  mode < 2 ? (
+    l1 = opposite; r1 = first;
+    l2 = first; r2 = opposite;
+  ) : mode < 4 ? (
+    l1 = opposite; r1 = first;
+    l2 = r2 = pan_center;
+    l3 = first; r3 = opposite;
+    l4 = r4 = pan_center;
+  ) : mode < 6 ? (
+    l1 = r1 = pan_center;
+    l2 = opposite; r2 = first;
+    l3 = first; r3 = opposite;
+  ) : mode < 8 ? (
+    l1 = r2 = first ? pan_inner : pan_outer;
+    r1 = l2 = first ? pan_outer : pan_inner;
+    l3 = opposite; r3 = first;
+    l4 = first; r4 = opposite;
+  ) : (
+    l1 = l2 = opposite; r1 = r2 = first;
+    l3 = l4 = first; r3 = r4 = opposite;
+  );
+);
+
+// Read one unpanned mono history. Only the last tap feeds the next pass.
+function delayed(d*, age) instance(buf, valid) local(pos) (
+  valid >= age ? (
+    pos = d.write_pos - age;
+    buf[pos < 0 ? pos + d.capacity : pos];
+  ) : 0;
+);
+function bounce(path*, d*, weight)
+local(v, left, right) (
+  v = this.delayed(d, path.step);
+  left = v * path.l1;
+  right = v * path.r1;
+  v = this.delayed(d, 2 * path.step);
+  left += v * path.l2;
+  right += v * path.r2;
+  path.length >= 3 ? (
+    v = this.delayed(d, 3 * path.step);
+    left += v * path.l3;
+    right += v * path.r3;
+    path.length == 4 ? (
+      v = this.delayed(d, 4 * path.step);
+      left += v * path.l4;
+      right += v * path.r4;
+    );
+  );
+  wet_l += weight * left;
+  wet_r += weight * right;
+  weight * v;
+);
+
+// Closing a send leaves its return running.
+function send_gain() instance(queue, count, event, goal, gain) (
+  event < count && frame >= queue[event] ? (
+    goal = queue[queue_size + event];
+    event += 1;
+  );
+  gain !== goal ? gain += max(-send_step, min(send_step, goal - gain));
+  gain;
+);
+function tap(d*)
+instance(count, event, goal, gain, buf, valid, quiet, running)
+local(left, right, pos, a, b) (
+  this.send_gain();
+  d.pingpong ? (
+    left = d.fading ? this.bounce(d.path, d, 1 - d.fade) + this.bounce(d.pending, d, d.fade)
+                    : this.bounce(d.path, d, 1);
+  ) : (
+    left = valid >= d.delay ? buf[d.read_pos] : 0;
+    right = !d.mono && valid >= d.delay_r ? buf[d.read_r] : 0;
+    d.centered ? left = right = 0.5 * (left + right);
+    d.fading ? (
+      a = valid >= d.new_delay ? buf[d.new_pos] : 0;
+      b = !d.mono && valid >= d.new_delay_r ? buf[d.new_r] : 0;
+      d.new_centered ? a = b = 0.5 * (a + b);
+      left += d.fade * (a - left);
+      right += d.fade * (b - right);
+    );
+    wet_l += left;
+    wet_r += right;
+  );
+  a = d.input_l * gain + left * d.feedback;
+  b = d.mono ? 0 : spl1 * gain + right * d.feedback;
+  abs(a) + abs(b) > 0.0000000001 ? quiet = 0 : (
+    a = b = 0;
+    quiet += 1;
+  );
+  valid || !quiet ? (
+    pos = buf + d.write_pos;
+    pos[0] = a; !d.mono ? pos[1] = b;
+    valid = min(valid + 1, d.capacity);
+    quiet >= d.history ? valid = 0;
+  );
+  !valid && !gain && !goal && event >= count ? running = 0;
+);
+
+// Butterworth pole pairs, lowest Q first. Ramp the damping and blend in
+// extra sections when the slope changes. Both edges use the same order.
+function set_pair(damping, active)
+instance(k, blend, dk, dm) (
+  !started ? ( k = damping; blend = active; );
+  dk = (damping - k) / param_samples;
+  dm = (active - blend) / param_samples;
+);
+function coefficients(hp_g, lp_g)
+instance(k, blend, dk, dm, hp_norm, lp_norm) (
+  k += dk; blend += dm;
+  hp_norm = 1 / (1 + hp_g * (hp_g + k));
+  lp_norm = 1 / (1 + lp_g * (lp_g + k));
+);
+function band(x, k, hp_norm, lp_norm, hp_g, lp_g, lp_mix)
+instance(h1, h2, l1, l2) local(hi, mid, lo) (
+  hi = (x - (k + hp_g) * h1 - h2) * hp_norm;
+  mid = h1 + hp_g * hi;
+  h1 = 2 * mid - h1;
+  h2 += 2 * hp_g * mid;
+  lp_mix > 0.0000001 ? (
+    mid = (l1 + lp_g * (hi - l2)) * lp_norm;
+    lo = l2 + lp_g * mid;
+    l1 = 2 * mid - l1;
+    l2 = 2 * lo - l2;
+    lp_mix >= 1 ? lo : hi + lp_mix * (lo - hi);
+  ) : (
+    l1 = l2 = 0;
+    hi;
+  );
+);
+function clear_band() instance(h1, h2, l1, l2) ( h1 = h2 = l1 = l2 = 0; );
+function clear_pair() ( this.l.clear_band(); this.r.clear_band(); );
+function filter_pair(d*) instance(k, blend, hp_norm, lp_norm, used) (
+  blend > 0.0000001 ? (
+    wet_l += blend * (this.l.band(wet_l, k, hp_norm, lp_norm, d.hp_g, d.lp_g, d.lp_mix) - wet_l);
+    (!d.mono || d.pingpong) ? wet_r += blend * (this.r.band(wet_r, k, hp_norm, lp_norm, d.hp_g, d.lp_g, d.lp_mix) - wet_r);
+    used = 1;
+  ) : used ? ( this.clear_pair(); used = 0; );
+);
+
+function settings(control_feedback, control_low, control_high, control_slope)
+instance(mono, pingpong, prev_feedback, fb_goal, feedback, fb_delta, fb_left,
+         prev_low, prev_high, prev_slope, hp_g, lp_g, lp_mix,
+         hp_delta, lp_delta, mix_delta, filter_left)
+local(target_hp, target_lp, target_mix, pairs, angle) (
+  !started || prev_feedback != control_feedback ? (
+    prev_feedback = control_feedback;
+    fb_goal = 0.01 * control_feedback;
+    !started ? feedback = fb_goal;
+    fb_delta = (fb_goal - feedback) / param_samples;
+    fb_left = param_samples;
+  );
+
+  !started || control_low != prev_low || control_high != prev_high || control_slope != prev_slope ? (
+    prev_low = control_low; prev_high = control_high; prev_slope = control_slope;
+    target_hp = tan($pi * min(control_low / srate, 0.45));
+    target_lp = tan($pi * min(control_high / srate, 0.45));
+    // Only Wide Delay bypasses the high cut at its maximum.
+    target_mix = mono && !pingpong && control_high >= 19999.99 ? 0 : 1;
+    !started ? ( hp_g = target_hp; lp_g = target_lp; lp_mix = target_mix; );
+    mix_delta = (target_mix - lp_mix) / param_samples;
+    hp_delta = (target_hp - hp_g) / param_samples;
+    lp_delta = (target_lp - lp_g) / param_samples;
+    pairs = 1 + floor(control_slope + 0.5);
+    angle = $pi / (4 * pairs);
+    this.p1.set_pair(2 * cos(angle), 1);
+    this.p2.set_pair(pairs >= 2 ? 2 * cos(3 * angle) : 1, pairs >= 2);
+    this.p3.set_pair(pairs >= 3 ? 2 * cos(5 * angle) : 1, pairs >= 3);
+    this.p4.set_pair(pairs >= 4 ? 2 * cos(7 * angle) : 1, pairs >= 4);
+    filter_left = param_samples;
+  );
+);
+
+function synced_samples(note) local(division, beats) (
+  division = floor(note + 0.5);
+  beats = division == 0 ? bar : division == 1 ? 3 : division == 2 ? 2 :
+          division == 3 ? 1.5 : division == 4 ? 1 : division == 5 ? 0.75 : 0.5;
+  min(ring_size, max(1, floor(0.5 + beats * 60 * srate / (tempo > 0 ? tempo : 120))));
+);
+function slap_samples(ms) (
+  min(slap_size, max(1, floor(0.5 + ms * 0.001 * srate)));
+);
+
+function begin_delay(kind, requested, requested_r, center, direction)
+instance(delay, delay_r, centered, new_delay, new_delay_r, new_centered, history,
+         fade, fading, last_history, last_goal, fb_goal, tail_samples, active, pingpong)
+local(repeats, empty) (
+  this.one.begin_send(1, send1, floor(type1 + 0.5) == kind);
+  this.two.begin_send(2, send2, floor(type2 + 0.5) == kind);
+  this.three.begin_send(3, send3, floor(type3 + 0.5) == kind);
+  this.four.begin_send(4, send4, floor(type4 + 0.5) == kind);
+  active = this.one.running || this.two.running || this.three.running || this.four.running ||
+           this.filter_tail > 0 || this.fb_left > 0 || this.filter_left > 0;
+  empty = !(this.one.valid || this.two.valid || this.three.valid || this.four.valid);
+  pingpong ? (
+    !started || empty ? (
+      !started || direction != this.path.mode || requested != this.path.step ?
+        this.path.pattern(direction, requested);
+      delay = history = this.path.step * this.path.length;
+      fading = 0;
+    ) : !fading && (direction != this.path.mode || requested != this.path.step) ? (
+      this.pending.pattern(direction, requested);
+      new_delay = this.pending.step * this.pending.length;
+      history = max(delay, new_delay);
+      fading = 1;
+      fade = 0;
+    );
+  ) : !started || empty ? (
+    delay = requested;
+    delay_r = requested_r;
+    centered = center;
+    history = max(delay, delay_r);
+    fading = 0;
+  ) : !fading && (requested != delay || requested_r != delay_r || center != centered) ? (
+    new_delay = requested;
+    new_delay_r = requested_r;
+    new_centered = center;
+    history = max(max(delay, delay_r), max(new_delay, new_delay_r));
+    fading = 1;
+    fade = 0;
+  );
+  // Include silent gaps before the first echo and between repeats.
+  !started || last_history != history || last_goal != fb_goal ? (
+    last_history = history;
+    last_goal = fb_goal;
+    repeats = fb_goal > 0 ? 1 + ceil(log(0.0000000001) / log(fb_goal)) : 1;
+    tail_samples = ceil(repeats * history + 0.5 * srate);
+  );
+);
+
+function process_delay()
+instance(fb_left, feedback, fb_delta, fb_goal, filter_left, hp_g, lp_g, lp_mix,
+         hp_delta, lp_delta, mix_delta, filter_tail, stride, mono, pingpong, input_l, capacity,
+         read_pos, read_r, write_pos, new_pos, new_r, delay, delay_r, centered,
+         new_delay, new_delay_r, new_centered, fading, fade, history) (
+  fb_left > 0 ? ( feedback += fb_delta; fb_left -= 1; fb_left == 0 ? feedback = fb_goal; );
+  filter_left > 0 ? (
+    hp_g += hp_delta; lp_g += lp_delta; lp_mix += mix_delta;
+    this.p1.coefficients(hp_g, lp_g);
+    this.p2.coefficients(hp_g, lp_g);
+    this.p3.coefficients(hp_g, lp_g);
+    this.p4.coefficients(hp_g, lp_g);
+    filter_left -= 1;
+  );
+
+  this.one.running || this.two.running || this.three.running || this.four.running || filter_tail > 0 ? (
+    !pingpong ? (
+      read_pos = write_pos - stride * delay;
+      read_pos < 0 ? read_pos += stride * capacity;
+      !mono ? (
+        read_r = write_pos + 1 - stride * delay_r;
+        read_r < 0 ? read_r += stride * capacity;
+      );
+      fading ? (
+        new_pos = write_pos - stride * new_delay;
+        new_pos < 0 ? new_pos += stride * capacity;
+        !mono ? (
+          new_r = write_pos + 1 - stride * new_delay_r;
+          new_r < 0 ? new_r += stride * capacity;
+        );
+      );
+    );
+    input_l = mono ? (spl0 + spl1) * 0.5 : spl0;
+    this.one.running ? this.one.tap(this);
+    this.two.running ? this.two.tap(this);
+    this.three.running ? this.three.tap(this);
+    this.four.running ? this.four.tap(this);
+    write_pos += stride;
+    write_pos >= stride * capacity ? write_pos = 0;
+    fading ? (
+      fade += fade_step;
+      fade >= 1 ? (
+        pingpong ? this.path.pattern(this.pending.mode, this.pending.step);
+        delay = new_delay;
+        delay_r = new_delay_r;
+        centered = new_centered;
+        history = max(delay, delay_r);
+        fading = 0;
+      );
+    );
+
+    // Filter the sum once, outside feedback, so repeats keep the same tone.
+    abs(wet_l) + abs(wet_r) > 0.0000000001 ? filter_tail = floor(srate * 0.5);
+    filter_tail > 0 ? (
+      this.p1.filter_pair(this); this.p2.filter_pair(this);
+      this.p3.filter_pair(this); this.p4.filter_pair(this);
+      filter_tail -= 1;
+      filter_tail == 0 ? (
+        this.p1.clear_pair(); this.p2.clear_pair(); this.p3.clear_pair(); this.p4.clear_pair();
+      );
+    ) : wet_l = wet_r = 0;
+  );
+);
+
+function add_return() local(previous_l, previous_r) (
+  previous_l = wet_l; previous_r = wet_r;
+  wet_l = wet_r = 0;
+  this.process_delay();
+  wet_l += previous_l;
+  wet_r += previous_r;
+);
+
+// Offset only the return. The feedback loop always runs in mono.
+function set_offset(ms, side)
+instance(samples, frac, channel)
+local(offset) (
+  offset = min(haas_size - 3, ms * 0.001 * srate);
+  samples = floor(offset);
+  frac = offset - samples;
+  channel = floor(side + 0.5);
+);
+function haas_read()
+instance(samples, frac, channel, left, right)
+local(pos, a, b, c, e, y) (
+  pos = haas_pos - samples;
+  pos < 0 ? pos += haas_size;
+  y = haas_start[pos];
+  frac > 0.0000001 ? (
+    // Cubic interpolation for offsets between samples.
+    b = y;
+    c = haas_start[pos > 0 ? pos - 1 : haas_size - 1];
+    samples > 0 ? (
+      a = haas_start[pos + 1 < haas_size ? pos + 1 : 0];
+      e = haas_start[pos >= 2 ? pos - 2 : pos + haas_size - 2];
+      y = b + 0.5 * frac * (c - a + frac * (2*a - 5*b + 4*c - e + frac * (3*(b-c) + e-a)));
+    ) : y = b + frac * (c - b);
+  );
+  left = channel == 0 ? y : wet_l;
+  right = channel == 1 ? y : wet_l;
+);
+function widen() (
+  haas_start[haas_pos] = wet_l;
+  current.haas_read();
+  changing ? (
+    next_tap.haas_read();
+    wet_l = current.left + cross * (next_tap.left - current.left);
+    wet_r = current.right + cross * (next_tap.right - current.right);
+    cross += offset_step;
+    cross >= 1 ? (
+      current.set_offset(next_ms, next_side);
+      changing = 0;
+    );
+  ) : (
+    wet_l = current.left;
+    wet_r = current.right;
+  );
+  haas_pos += 1;
+  haas_pos >= haas_size ? haas_pos = 0;
+  haas_tail -= 1;
+);
+
+
+// BP Glacier's wet path. All four sends feed the same modulated tank.
+// No grains, freeze or dry mix. The source and delay returns stay separate.
+first = 1;
+tbase = slap_start + 8 * slap_size;
+dbase = tbase + 16 * TSZ;
+pbase = dbase + 32 * DSZ;
+arr = pbase + 2 * PSZ;
+SQ2 = sqrt(2);
+HS8 = 1 / sqrt(8);
+KS = 1 - exp(-1 / (0.02 * srate));     // 20 ms smoothing for gains
+DCR = 1 - 2 * $pi * 5 / srate;
+KENV = 1 - exp(-1 / (0.1 * srate));   // guard: 100 ms average of the reverb's power
+rseed = 20261126;
+function rnd01() ( rseed *= 16807; rseed -= floor(rseed / 2147483647) * 2147483647; rseed / 2147483647; );
+function shuffle(a, cnt) local(i, j, t) (
+  i = cnt - 1;
+  loop(cnt - 1, j = floor(rnd01() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; i -= 1; );
+);
+
+// line lengths (x mean delay), LFO rates (x Modulation rate) and LFO phases, shuffled independently
+tr = arr; tw = arr + 16; tp = arr + 32; dfr = arr + 48; dsg = arr + 80; perm = arr + 112;
+i = 0;
+loop(16,
+  tr[i] = 0.45 * (1.55 / 0.45) ^ ((i + 0.2 + 0.6 * rnd01()) / 16);
+  tw[i] = 0.6 + 0.8 * (i + rnd01()) / 16;
+  tp[i] = 2 * $pi * rnd01();
+  i += 1;
+);
+shuffle(tr, 16); shuffle(tw, 16);
+
+// diffuser delays (x diffusion time) and polarities
+k = 0;
+loop(4,
+  i = 0; loop(8, perm[i] = i; i += 1; );
+  shuffle(perm, 8);
+  i = 0;
+  loop(8,
+    dfr[8 * k + i] = 2 ^ k / 15 * (perm[i] + 0.15 + 0.7 * rnd01()) / 8;
+    dsg[8 * k + i] = rnd01() < 0.5 ? -1 : 1;
+    i += 1;
+  );
+  k += 1;
+);
+
+// ---- tank line
+function tk_init(k) instance(buf, tb, wf, lc, ls, lp, x, y, z1, z2, g, ge, r, re) (
+  buf = tbase + k * TSZ; tb = tr[k]; wf = tw[k]; lc = cos(tp[k]); ls = sin(tp[k]);
+  lp = 0; x = 0; y = 0; z1 = 0; z2 = 0; g = 0; ge = 0; r = 0; re = 0;
+);
+function tk_block() instance(tb, lc, ls, wc, ws, wf, g, ge, dg, r, re, dr) local(gd, h, a) (
+  g = ge; r = re;
+  gd = 10 ^ (-3 * tb * sfe / (p_decay * srate));
+  h = gd * gd * gd;                    // above Damping: four times the decay rate
+  ge = gd;
+  re = h;
+  first ? ( g = ge; r = re; );
+  dg = (ge - g) / bs; dr = (re - r) / bs;
+  a = 2 * $pi * p_mrate * wf / srate; wc = cos(a); ws = sin(a);
+  a = 1 / sqrt(lc * lc + ls * ls); lc *= a; ls *= a;
+);
+function tk_read() instance(buf, tb, lc, ls, wc, ws, x, z1, z2) local(t, d, m, q, a1, a2) (
+  t = lc * wc - ls * ws; ls = ls * wc + lc * ws; lc = t;
+  d = tb * sf + ls * mdep;
+  m = floor(d - 1.5); d -= m;          // whole samples m, and 1.5 <= d < 2.5 for the allpass
+  t = 1 / ((d + 1) * (d + 2));
+  a1 = -2 * (d - 2) * (d + 2) * t; a2 = (d - 1) * (d - 2) * t;
+  q = wpos - m;
+  x = a2 * buf[q & TMSK] + a1 * buf[(q - 1) & TMSK] + buf[(q - 2) & TMSK] - a1 * z1 - a2 * z2;
+  z2 = z1; z1 = x;
+);
+function tk_damp() instance(x, y, lp, g, dg, r, dr) (
+  lp += dcoef * (x - lp);
+  y = g * (lp + r * (x - lp));
+  g += dg; r += dr;
+);
+function tk_write(v) instance(buf, y) ( buf[wpos] = 0.25 * y + v; );
+
+// ---- diffuser channel
+function df_init(k) instance(buf, fr, sg, cur, endv, inc) (
+  buf = dbase + k * DSZ; fr = dfr[k]; sg = dsg[k]; cur = 0; endv = 0; inc = 0;
+);
+function df_block() instance(cur, endv, inc, fr) local(tg, st) (
+  cur = endv;
+  tg = floor(fr * dtime + 0.5);
+  first ? (cur = tg);
+  st = max(-0.25 * bs, min(0.25 * bs, (tg - cur) * kb));
+  endv = abs(tg - cur - st) < 0.5 ? tg : cur + st;
+  inc = (endv - cur) / bs;
+);
+function df_run(v) instance(buf, cur, inc, sg) local(di, f, q, a) (
+  buf[dpos] = v;
+  di = floor(cur); f = cur - di;
+  q = dpos - di;
+  a = buf[q & DMSK];
+  cur += inc;
+  sg * (a + f * (buf[(q - 1) & DMSK] - a));
+);
+function had8() local(t) (
+  t = a0; a0 = t + a1; a1 = t - a1; t = a2; a2 = t + a3; a3 = t - a3;
+  t = a4; a4 = t + a5; a5 = t - a5; t = a6; a6 = t + a7; a7 = t - a7;
+  t = a0; a0 = t + a2; a2 = t - a2; t = a1; a1 = t + a3; a3 = t - a3;
+  t = a4; a4 = t + a6; a6 = t - a6; t = a5; a5 = t + a7; a7 = t - a7;
+  t = a0; a0 = t + a4; a4 = t - a4; t = a1; a1 = t + a5; a5 = t - a5;
+  t = a2; a2 = t + a6; a6 = t - a6; t = a3; a3 = t + a7; a7 = t - a7;
+  a0 *= HS8; a1 *= HS8; a2 *= HS8; a3 *= HS8; a4 *= HS8; a5 *= HS8; a6 *= HS8; a7 *= HS8;
+);
+
+// ---- 2-pole state-variable filters (TPT), Q 0.707
+function svf_hp(v) instance(ic1, ic2) local(v1, v2, v3) (
+  v3 = v - ic2; v1 = ha1 * ic1 + ha2 * v3; v2 = ic2 + ha2 * ic1 + ha3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v - SQ2 * v1 - v2;
+);
+function svf_lp(v) instance(ic1, ic2) local(v1, v2, v3) (
+  v3 = v - ic2; v1 = la1 * ic1 + la2 * v3; v2 = ic2 + la2 * ic1 + la3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  v2;
+);
+
+l0.tk_init(0); l1.tk_init(1); l2.tk_init(2); l3.tk_init(3); l4.tk_init(4); l5.tk_init(5); l6.tk_init(6); l7.tk_init(7);
+l8.tk_init(8); l9.tk_init(9); l10.tk_init(10); l11.tk_init(11); l12.tk_init(12); l13.tk_init(13); l14.tk_init(14); l15.tk_init(15);
+d00.df_init(0); d01.df_init(1); d02.df_init(2); d03.df_init(3); d04.df_init(4); d05.df_init(5); d06.df_init(6); d07.df_init(7);
+d10.df_init(8); d11.df_init(9); d12.df_init(10); d13.df_init(11); d14.df_init(12); d15.df_init(13); d16.df_init(14); d17.df_init(15);
+d20.df_init(16); d21.df_init(17); d22.df_init(18); d23.df_init(19); d24.df_init(20); d25.df_init(21); d26.df_init(22); d27.df_init(23);
+d30.df_init(24); d31.df_init(25); d32.df_init(26); d33.df_init(27); d34.df_init(28); d35.df_init(29); d36.df_init(30); d37.df_init(31);
+// BP De-Esser's relative detector and split-band shelf. The detector
+// reads up to 3 ms ahead in Glacier's pre-delay, with no host latency.
+ess_look = floor(0.003 * srate + 0.5);
+ess_attack = 1 - exp(-1 / (0.00005 * srate));
+ess_fall = 1 - exp(-1 / (0.005 * srate));
+voice_fall = 1 - exp(-1 / (0.030 * srate));
+voice_long = 1 - exp(-1 / (3 * srate));
+ess_release = 1 - exp(-1 / (0.060 * srate));
+ess_interval = max(1, floor(srate / 6000));
+ess_db = log(10) / 20;
+ess_k10 = 10 / log(10);
+
+function ess_coeff(fc, q) instance(k, a1, a2, a3) local(g) (
+  g = tan($pi * fc / srate); k = 1 / q;
+  a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+);
+function ess_filter(v, high) instance(k, a1, a2, a3, ic1, ic2) local(v1, v2, v3) (
+  v3 = v - ic2;
+  v1 = a1 * ic1 + a2 * v3;
+  v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  high ? v - k * v1 - v2 : v2;
+);
+function ess_shelf(v) instance(ic1, ic2) local(v1, v2, v3) (
+  v3 = v - ic2;
+  v1 = ess_a1 * ic1 + ess_a2 * v3;
+  v2 = ic2 + ess_a2 * ic1 + ess_a3 * v3;
+  ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2;
+  ess_m0 * v + ess_m1 * v1 + ess_m2 * v2;
+);
+function ess_frequency(hz) (
+  hz != ess_hz ? (
+    ess_hz = hz;
+    ess_l1.ess_coeff(hz, 0.5412); ess_l2.ess_coeff(hz, 1.3066);
+    ess_r1.ess_coeff(hz, 0.5412); ess_r2.ess_coeff(hz, 1.3066);
+    voice_l.ess_coeff(min(1500, hz * 0.5), 0.7071);
+    voice_r.ess_coeff(min(1500, hz * 0.5), 0.7071);
+    ess_tan = tan($pi * hz / srate);
+    ess_last = -1;
+  );
+);
+function ess_settings() local(hz, look) (
+  hz = min(gl_ess_hz, 0.45 * srate);
+  !started || hz != ess_goal ? (
+    ess_goal = hz;
+    !gl_remaining ? ess_frequency(hz);
+    ess_steps = max(1, floor(0.01 * srate / ess_interval));
+    ess_step = (hz - ess_hz) / ess_steps;
+    hz == ess_hz ? ess_steps = 0;
+  );
+  look = min(ess_look, gl_pre * 0.001 * srate);
+  !started || look != ess_ahead ? (
+    ess_ahead = look;
+    ess_rise = 1 - exp(-1 / max(look / 3, 0.0002 * srate));
+  );
+);
+function deess(index, ahead)
+local(l, r, high, low, over, gain, a, g) (
+  ess_steps > 0 && ess_count <= 0 ? (
+    ess_steps -= 1;
+    ess_frequency(ess_steps ? ess_hz + ess_step : ess_goal);
+  );
+  l = pbase[index]; r = pbase[PSZ + index];
+  high = max(sqr(ess_l2.ess_filter(ess_l1.ess_filter(l, 1), 1)),
+             sqr(ess_r2.ess_filter(ess_r1.ess_filter(r, 1), 1)));
+  low = max(sqr(voice_l.ess_filter(l, 0)), sqr(voice_r.ess_filter(r, 0)));
+  ess_env += (high - ess_env) * (high > ess_env ? ess_attack : ess_fall);
+  voice_env += (low - voice_env) * (low > voice_env ? ess_fall : voice_fall);
+  voice_ref += (low - voice_ref) * (low > voice_ref ? ess_fall : voice_long);
+
+  // Evaluate the 4:1 soft knee at about 6 kHz. Smooth the linked gain at audio rate.
+  ess_count <= 0 ? (
+    ess_count = ess_interval;
+    ess_target = 0;
+    gl_ess > 0 && ess_env > 0.000000000001 ? (
+      over = ess_k10 * log(ess_env / max(0.000000000001, max(voice_env, 0.03162278 * voice_ref))) - gl_ess_thr;
+      gain = over <= -3 ? 0 : over >= 3 ? 0.75 * over : 0.0625 * sqr(over + 3);
+      ess_target = gl_ess * (1 - exp(-gain / gl_ess));
+    );
+  );
+  ess_count -= 1;
+  ess_target > ess_gr ? (
+    ess_gr += (ess_target - ess_gr) * ess_rise;
+    ess_hold = ahead;
+  ) : ess_hold > 0 ? ess_hold -= 1 : (
+    ess_gr += (ess_target - ess_gr) * ess_release;
+    ess_gr < 0.0001 ? ess_gr = 0;
+  );
+  ess_gr !== ess_last ? (
+    ess_last = ess_gr;
+    a = exp(-ess_gr * ess_db * 0.5);
+    g = ess_tan * sqrt(a);
+    ess_a1 = 1 / (1 + g * (g + SQ2)); ess_a2 = g * ess_a1; ess_a3 = g * ess_a2;
+    ess_m0 = a * a; ess_m1 = SQ2 * (1 - a) * a; ess_m2 = 1 - a * a;
+  );
+  xl = ess_l.ess_shelf(xl);
+  xr = ess_r.ess_shelf(xr);
+);
+
+function glacier_settings() (
+  p_size = min(100, max(0, gl_size));
+  p_decay = min(100, max(0.1, gl_decay));
+  p_pre = min(500, max(0, gl_pre));
+  p_diff = min(100, max(0, gl_diff));
+  p_mdepth = min(100, max(0, gl_mdepth));
+  p_mrate = min(5, max(0.05, gl_mrate));
+  p_damp = min(20000, max(500, gl_damp));
+  p_lcut = min(2000, max(20, gl_lcut));
+  p_hcut = min(20000, max(500, gl_hcut));
+  p_width = min(100, max(0, gl_width));
+  ess_settings();
+  gl_lifetime = ceil((p_pre / 1000 + 2 * p_decay + 2.5) * srate);
+);
+function glacier_block() local(t, u) (
+  bs = max(1, samplesblock);
+  kb = 1 - exp(-bs / (0.15 * srate));
+  kf = 1 - exp(-bs / (0.04 * srate));
+
+  // Size sets the tank's mean delay in samples, 5 ms to 250 ms; the longest line (1.55 x) moves at most 1/4 sample per sample
+  sf = sfe;
+  t = 0.005 * 50 ^ (p_size / 100) * srate;
+  first ? (sf = t);
+  u = max(-0.16 * bs, min(0.16 * bs, (t - sf) * kb));
+  sfe = abs(t - sf - u) < 0.001 ? t : sf + u;
+  sfi = (sfe - sf) / bs;
+
+  // Modulation depth reaches 2 ms or a quarter of the shortest line.
+  t = p_mdepth / 100 * min(0.002 * srate, 0.1125 * sfe);
+  md0 = first ? t : mde;
+  mde = md0 + (t - md0) * kb;
+  mdep = md0; mdi = (mde - md0) / bs;
+
+  t = log(p_damp); ldp = first ? t : ldp + (t - ldp) * kb;
+  dcoef = 1 - exp(-2 * $pi * exp(ldp) / srate);
+
+  l0.tk_block(); l1.tk_block(); l2.tk_block(); l3.tk_block(); l4.tk_block(); l5.tk_block(); l6.tk_block(); l7.tk_block();
+  l8.tk_block(); l9.tk_block(); l10.tk_block(); l11.tk_block(); l12.tk_block(); l13.tk_block(); l14.tk_block(); l15.tk_block();
+
+  oc0 = oce;
+  oce = 0.25 * (sfe / (0.035 * srate)) ^ 0.37;
+  first ? (oc0 = oce);
+  oc = oc0; oci = (oce - oc0) / bs;
+
+  // Pre-delay settles on whole samples.
+  pd0 = pde;
+  t = floor(p_pre / 1000 * srate + 0.5);
+  first ? (pd0 = t);
+  u = max(-0.25 * bs, min(0.25 * bs, (t - pd0) * kb));
+  pde = abs(t - pd0 - u) < 0.5 ? t : pd0 + u;
+  pdc = pd0; pdi = (pde - pd0) / bs;
+
+  dtime = p_diff / 100 * sfe;
+  d00.df_block(); d01.df_block(); d02.df_block(); d03.df_block(); d04.df_block(); d05.df_block(); d06.df_block(); d07.df_block();
+  d10.df_block(); d11.df_block(); d12.df_block(); d13.df_block(); d14.df_block(); d15.df_block(); d16.df_block(); d17.df_block();
+  d20.df_block(); d21.df_block(); d22.df_block(); d23.df_block(); d24.df_block(); d25.df_block(); d26.df_block(); d27.df_block();
+  d30.df_block(); d31.df_block(); d32.df_block(); d33.df_block(); d34.df_block(); d35.df_block(); d36.df_block(); d37.df_block();
+
+  // Both cutoffs glide over 40 ms.
+  ha1 = hae1; ha2 = hae2; ha3 = hae3; la1 = lae1; la2 = lae2; la3 = lae3;
+  t = log(p_lcut); llc = first ? t : llc + (t - llc) * kf;
+  t = tan($pi * min(exp(llc), 0.45 * srate) / srate); hae1 = 1 / (1 + t * (t + SQ2)); hae2 = t * hae1; hae3 = t * hae2;
+  t = log(p_hcut); lhc = first ? t : lhc + (t - lhc) * kf;
+  t = tan($pi * min(exp(lhc), 0.45 * srate) / srate); lae1 = 1 / (1 + t * (t + SQ2)); lae2 = t * lae1; lae3 = t * lae2;
+  first ? ( ha1 = hae1; ha2 = hae2; ha3 = hae3; la1 = lae1; la2 = lae2; la3 = lae3; );
+  hai1 = (hae1 - ha1) / bs; hai2 = (hae2 - ha2) / bs; hai3 = (hae3 - ha3) / bs;
+  lai1 = (lae1 - la1) / bs; lai2 = (lae2 - la2) / bs; lai3 = (lae3 - la3) / bs;
+
+  wdt = p_width / 100;
+  first ? wd = wdt;
+
+  // Limit energy entering the tank above -9 dBFS RMS.
+  gd0 = first ? 1 : gde;
+  t = 0.1225 / (genv + 0.0000000001);   // (0.35 / rms)^2
+  gde = min(1, t * t);                  // turned down 4 dB per dB above, so feedback settles close to the limit
+  gdg = gd0; gdi = (gde - gd0) / bs;
+
+  first = 0;
+);
+function glacier_sample(inl, inr) local(t, u, di, f, q, q1, look, yl, yr, wl, wr, revl, revr) (
+  // pre-delay
+  pbase[pw] = inl; pbase[PSZ + pw] = inr;
+  di = floor(pdc); f = pdc - di; q = (pw - di) & PMSK; q1 = (q - 1) & PMSK;
+  xl = pbase[q] + f * (pbase[q1] - pbase[q]);
+  xr = pbase[PSZ + q] + f * (pbase[PSZ + q1] - pbase[PSZ + q]);
+  // A reverb tail needs no detection once the pre-delay and release end.
+  gl_ess > 0 || ess_gr > 0 ? (
+    abs(inl) + abs(inr) > 0.0000000001 ? ess_remaining = PSZ + ess_look;
+    ess_remaining > 0 || ess_gr > 0 ? (
+      ess_remaining > 0 ? ess_remaining -= 1;
+      look = min(di, ess_look);
+      deess((q + look) & PMSK, look);
+    ) : voice_ref -= voice_long * voice_ref;
+  );
+  pw = (pw + 1) & PMSK; pdc += pdi;
+
+  // DC blocker
+  yl = xl - dcx1 + DCR * dcy1; dcx1 = xl; dcy1 = yl;
+  yr = xr - dcx2 + DCR * dcy2; dcx2 = xr; dcy2 = yr;
+
+  // diffuser
+  a0 = 0.5 * yl; a1 = 0.5 * yr; a2 = a0; a3 = a1; a4 = a0; a5 = a1; a6 = a0; a7 = a1;
+  a0 = d00.df_run(a0); a1 = d01.df_run(a1); a2 = d02.df_run(a2); a3 = d03.df_run(a3);
+  a4 = d04.df_run(a4); a5 = d05.df_run(a5); a6 = d06.df_run(a6); a7 = d07.df_run(a7); had8();
+  a0 = d10.df_run(a0); a1 = d11.df_run(a1); a2 = d12.df_run(a2); a3 = d13.df_run(a3);
+  a4 = d14.df_run(a4); a5 = d15.df_run(a5); a6 = d16.df_run(a6); a7 = d17.df_run(a7); had8();
+  a0 = d20.df_run(a0); a1 = d21.df_run(a1); a2 = d22.df_run(a2); a3 = d23.df_run(a3);
+  a4 = d24.df_run(a4); a5 = d25.df_run(a5); a6 = d26.df_run(a6); a7 = d27.df_run(a7); had8();
+  a0 = d30.df_run(a0); a1 = d31.df_run(a1); a2 = d32.df_run(a2); a3 = d33.df_run(a3);
+  a4 = d34.df_run(a4); a5 = d35.df_run(a5); a6 = d36.df_run(a6); a7 = d37.df_run(a7); had8();
+  dpos = (dpos + 1) & DMSK;
+
+  // tank
+  l0.tk_read(); l1.tk_read(); l2.tk_read(); l3.tk_read(); l4.tk_read(); l5.tk_read(); l6.tk_read(); l7.tk_read();
+  l8.tk_read(); l9.tk_read(); l10.tk_read(); l11.tk_read(); l12.tk_read(); l13.tk_read(); l14.tk_read(); l15.tk_read();
+  revl = oc * (l0.x - l1.x + l2.x - l3.x + l4.x - l5.x + l6.x - l7.x + l8.x - l9.x + l10.x - l11.x + l12.x - l13.x + l14.x - l15.x);
+  revr = oc * (l0.x + l1.x - l2.x - l3.x + l4.x + l5.x - l6.x - l7.x + l8.x + l9.x - l10.x - l11.x + l12.x + l13.x - l14.x - l15.x);
+  l0.tk_damp(); l1.tk_damp(); l2.tk_damp(); l3.tk_damp(); l4.tk_damp(); l5.tk_damp(); l6.tk_damp(); l7.tk_damp();
+  l8.tk_damp(); l9.tk_damp(); l10.tk_damp(); l11.tk_damp(); l12.tk_damp(); l13.tk_damp(); l14.tk_damp(); l15.tk_damp();
+  t = l0.y; l0.y = t + l1.y; l1.y = t - l1.y; t = l2.y; l2.y = t + l3.y; l3.y = t - l3.y;
+  t = l4.y; l4.y = t + l5.y; l5.y = t - l5.y; t = l6.y; l6.y = t + l7.y; l7.y = t - l7.y;
+  t = l8.y; l8.y = t + l9.y; l9.y = t - l9.y; t = l10.y; l10.y = t + l11.y; l11.y = t - l11.y;
+  t = l12.y; l12.y = t + l13.y; l13.y = t - l13.y; t = l14.y; l14.y = t + l15.y; l15.y = t - l15.y;
+  t = l0.y; l0.y = t + l2.y; l2.y = t - l2.y; t = l1.y; l1.y = t + l3.y; l3.y = t - l3.y;
+  t = l4.y; l4.y = t + l6.y; l6.y = t - l6.y; t = l5.y; l5.y = t + l7.y; l7.y = t - l7.y;
+  t = l8.y; l8.y = t + l10.y; l10.y = t - l10.y; t = l9.y; l9.y = t + l11.y; l11.y = t - l11.y;
+  t = l12.y; l12.y = t + l14.y; l14.y = t - l14.y; t = l13.y; l13.y = t + l15.y; l15.y = t - l15.y;
+  t = l0.y; l0.y = t + l4.y; l4.y = t - l4.y; t = l1.y; l1.y = t + l5.y; l5.y = t - l5.y;
+  t = l2.y; l2.y = t + l6.y; l6.y = t - l6.y; t = l3.y; l3.y = t + l7.y; l7.y = t - l7.y;
+  t = l8.y; l8.y = t + l12.y; l12.y = t - l12.y; t = l9.y; l9.y = t + l13.y; l13.y = t - l13.y;
+  t = l10.y; l10.y = t + l14.y; l14.y = t - l14.y; t = l11.y; l11.y = t + l15.y; l15.y = t - l15.y;
+  t = l0.y; l0.y = t + l8.y; l8.y = t - l8.y; t = l1.y; l1.y = t + l9.y; l9.y = t - l9.y;
+  t = l2.y; l2.y = t + l10.y; l10.y = t - l10.y; t = l3.y; l3.y = t + l11.y; l11.y = t - l11.y;
+  t = l4.y; l4.y = t + l12.y; l12.y = t - l12.y; t = l5.y; l5.y = t + l13.y; l13.y = t - l13.y;
+  t = l6.y; l6.y = t + l14.y; l14.y = t - l14.y; t = l7.y; l7.y = t + l15.y; l15.y = t - l15.y;
+  t = 0.70710678 * gdg;
+  gdg += gdi;
+  a0 *= t; a1 *= t; a2 *= t; a3 *= t; a4 *= t; a5 *= t; a6 *= t; a7 *= t;
+  l0.tk_write(a0); l1.tk_write(a1); l2.tk_write(a2); l3.tk_write(a3); l4.tk_write(a4); l5.tk_write(a5); l6.tk_write(a6); l7.tk_write(a7);
+  l8.tk_write(-a0); l9.tk_write(-a1); l10.tk_write(-a2); l11.tk_write(-a3); l12.tk_write(-a4); l13.tk_write(-a5); l14.tk_write(-a6); l15.tk_write(-a7);
+  wpos = (wpos + 1) & TMSK;
+  sf += sfi; mdep += mdi; oc += oci;
+
+  t = 0.5 * (revl * revl + revr * revr);
+  genv += (t - genv) * KENV;
+
+  wd += (wdt - wd) * KS;
+  wl = revl; wr = revr;
+  t = 0.5 * (wl + wr); u = 0.5 * (wl - wr) * wd; wl = t + u; wr = t - u;
+  wl = lpl.svf_lp(hpl.svf_hp(wl)); wr = lpr.svf_lp(hpr.svf_hp(wr));
+  ha1 += hai1; ha2 += hai2; ha3 += hai3; la1 += lai1; la2 += lai2; la3 += lai3;
+  wet_l += wl; wet_r += wr;
+);
+
+@slider
+glacier_settings();
+tel.settings(tel_feedback, tel_low, tel_high, tel_slope);
+wide.settings(wide_feedback, wide_low, wide_high, wide_slope);
+ping.settings(ping_feedback, ping_low, ping_high, ping_slope);
+slap.settings(slap_feedback, slap_low, slap_high, slap_slope);
+!started || slap_mono != (slap_mode < 0.5) ? (
+  slap_mono = slap_mode < 0.5;
+  slider_show(slap_ms, slap_mono);
+  slider_show(slap_left, !slap_mono);
+  slider_show(slap_right, !slap_mono);
+);
+
+@block
+frame = 0;
+bar = ts_num > 0 && ts_denom > 0 ? 4 * ts_num / ts_denom : 4;
+tel_time = synced_samples(tel_note);
+tel.begin_delay(1, tel_time, tel_time, 0, 0);
+wide.begin_delay(2, synced_samples(wide_note), 0, 0, 0);
+ping.begin_delay(3, synced_samples(ping_note), 0, 0, floor(ping_direction + 0.5));
+slap_l = slap_samples(slap_mono ? slap_ms : slap_left);
+slap_r = slap_mono ? slap_l : slap_samples(slap_right);
+slap.begin_delay(4, slap_l, slap_r, slap_mono, 0);
+ext_tail_size = max(max(ping.tail_samples, slap.tail_samples), max(tel.tail_samples, wide.tail_samples + haas_size));
+!started || (!haas_tail && (changing || next_ms != wide_ms || next_side != wide_side)) ? (
+  current.set_offset(wide_ms, wide_side);
+  next_ms = wide_ms;
+  next_side = wide_side;
+  changing = 0;
+) : !changing && (next_ms != wide_ms || next_side != wide_side) ? (
+  next_ms = wide_ms;
+  next_side = wide_side;
+  next_tap.set_offset(next_ms, next_side);
+  changing = 1;
+  cross = 0;
+);
+gl1.begin_send(1, send1, floor(type1 + 0.5) == 5);
+gl2.begin_send(2, send2, floor(type2 + 0.5) == 5);
+gl3.begin_send(3, send3, floor(type3 + 0.5) == 5);
+gl4.begin_send(4, send4, floor(type4 + 0.5) == 5);
+gl_sending = gl1.running || gl2.running || gl3.running || gl4.running;
+gl_active = gl_sending || gl_remaining > 0;
+gl_active ? (
+  !gl_remaining ? first = 1;
+  glacier_block();
+  // A longer decay set during a tail can outlast the original estimate.
+  gl_remaining > 0 && gl_remaining <= samplesblock && genv > 0.00000000000001 ?
+    gl_remaining += ceil(0.25 * srate);
+  ext_tail_size = max(ext_tail_size, max(gl_lifetime, gl_remaining));
+);
+started = 1;
+
+@sample
+wet_l = wet_r = 0;
+tel.active ? tel.process_delay();
+tel_l = wet_l;
+tel_r = wet_r;
+wet_l = wet_r = 0;
+wide.active ? wide.process_delay();
+wide.filter_tail > 0 || wet_l !== 0 ? haas_tail = haas_size + 1;
+haas_tail > 0 ? widen();
+
+wet_l += tel_l;
+wet_r += tel_r;
+ping.active ? ping.add_return();
+slap.active ? slap.add_return();
+gl_active ? (
+  gl_gain = 0;
+  gl_sending ? (
+    gl1.running ? gl_gain += gl1.send_gain();
+    gl2.running ? gl_gain += gl2.send_gain();
+    gl3.running ? gl_gain += gl3.send_gain();
+    gl4.running ? gl_gain += gl4.send_gain();
+  );
+  gl_gain > 0 && abs(spl0) + abs(spl1) > 0.0000000001 ? gl_remaining = gl_lifetime;
+  gl_remaining > 0 ? (
+    glacier_sample(spl0 * gl_gain, spl1 * gl_gain);
+    gl_remaining -= 1;
+  );
+);
+tel.filter_tail > 0 || haas_tail > 0 || gl_remaining > 0 || ping.filter_tail > 0 || slap.filter_tail > 0 ||
+wet_l !== 0 || wet_r !== 0 ? (
+  // Keep the dry signal intact. Reduce only the returns on overload.
+  wet_gain < 1 ? wet_gain += release_step * (1 - wet_gain);
+  abs(wet_l * wet_gain) + sign(wet_l) * spl0 > 1 && abs(wet_l) > 0.0000000001 ?
+    wet_gain = max(0, (sign(wet_l) - spl0) / wet_l);
+  abs(wet_r * wet_gain) + sign(wet_r) * spl1 > 1 && abs(wet_r) > 0.0000000001 ?
+    wet_gain = max(0, (sign(wet_r) - spl1) / wet_r);
+  spl0 += wet_gain * wet_l;
+  spl1 += wet_gain * wet_r;
+) : wet_gain = 1;
+frame += 1;

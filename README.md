@@ -66,6 +66,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 
 - **BP Alloy**: a 16-line room reverb with early reflections, combined with a bank of eight tuned resonators. The resonators are tuned to a key and chord, to a free pitch in hertz or to incoming MIDI notes, with their own decay, damping and inharmonicity. Strike sets how hard hits excite them, and Metal into room sends them into the reverb. Low cut and high cut filters and ducking on the wet signal, and pre-delay in milliseconds or note values.
 - **BP Glacier**: an algorithmic reverb with size, decay, pre-delay, diffusion, modulation, damping, width and freeze, and low cut and high cut filters. A granular section plays grains from the reverb tail or the input, with grain size, density, pitch, reverse, stereo spread and feedback into the reverb.
+- **BP Throws** sends individual words or phrases to four slots. Choose Telephone, Wide, Ping Pong or Slap Delay, or Glacier Reverb with a de-esser on its input. Automate each send independently and let the echoes and reverb ring out.
 
 ### Stereo
 
