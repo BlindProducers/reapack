@@ -24,6 +24,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 ### Bass
 
 - **BP Bass Enhancer**: a bass enhancer with a fundamental generator and an octave-down subharmonic generator, each with its own amount, brightness and distortion. The generators are fed from the low band below an adjustable crossover (20 to 200 Hz, 12 to 120 dB/oct, minimum or linear phase). You also get separate levels for the dry signal, the dry lows and the generators, a low cut on the generators and a Solo lows switch. Useful to add weight to a bass or kick that lacks low end.
+- **BP Gun Rack** shapes tearout bass hits with layered distortion, three-band compression and a metallic tail. When a synth mixes the sub and the rest of the bass into one output, choose Process then restore to drive the effects with the full signal and bring back the clean lows below 90 Hz. Includes nine presets.
 - **BP Sub Chain**: a complete sub bass processing chain: drive, a resonant low-pass filter (12 to 96 dB/oct), a harmonic generator with its own bell EQ, stereo harmonics that stay mono below a frequency you set, noise and ring modulation layers, and a two-band limiter with a clipper on the low band. The input is summed to mono, the limiters have 5 ms of lookahead, and the distortion can run at 2x or 4x oversampling. Useful to turn even a simple saw wave into a powerful sub.
 
 ### Dynamics

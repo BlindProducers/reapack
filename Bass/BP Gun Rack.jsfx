@@ -1,0 +1,675 @@
+desc:BP Gun Rack
+author: Blind Producers
+version: 1.1
+tags: bass distortion dynamics tearout dubstep
+changelog:
+  First ReaPack release.
+provides:
+  bp_gun_tables.jsfx-inc
+  BP Gun Rack.jsfx.rpl
+about:
+  Shape tearout bass hits with a short stereo room, layered distortion and three-band compression. Insert the rack after a synth or on a sample track. Includes nine presets.
+  - Input sets how hard you drive the rack. Crush blends in three stages of overdrive. Grit adds a high-passed layer of wavefolding.
+  - Room sets the decay. Blur smears the upper band before distortion. Whip adds a metallic tail with three sizes.
+  - Sub has three modes. Process sends the full input through the effects. Keep clean splits off the lows before processing. Process then restore lets the entire signal drive the effects and replaces the processed lows with the clean input at a 90 Hz crossover.
+  - Mix blends dry and processed audio. Output trims the processing while leaving the clean sub at its original level.
+  - The rack reports 115 samples of latency to REAPER at 48 kHz.
+import bp_gun_tables.jsfx-inc
+
+slider1:input_db=0<-24,18,0.1>Input (dB)
+slider2:crush=0<0,100,1>Crush (%)
+slider3:grit=0<0,100,1>Grit (%)
+slider4:blur=0<0,100,1>Blur (%)
+slider5:room=2<0,3,1{Off,Short,Medium,Long}>Room
+slider6:whip=0<0,100,1>Whip (%)
+slider7:whip_size=0<0,2,1{Original,Medium,Large}>Whip size
+slider8:keep_sub=0<0,2,1{Process,Keep clean,Process then restore}>Sub
+slider9:mix=100<0,100,1>Mix (%)
+slider10:output_db=-6<-36,6,0.1>Output (dB)
+
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+ext_nodenorm = 1;
+ms = srate * 0.001;
+db = log(10)/20;
+slew = 1-exp(-1/(4*ms));
+dc_step = 1-exp(-2*$pi*12/srate);
+agc_atk = 1-exp(-1/(10*ms));
+agc_rel = 1-exp(-1/(300*ms));
+rms_step = 1-exp(-1/(5*ms));
+look = max(1, floor(0.9905*ms));
+lim_atk = 1-exp(log(0.01)/max(1,0.9905*ms));
+lim_rel = 1-exp(log(0.01)/(80*ms));
+lim_env = held = 1;
+lim_threshold = (1-0.122184284)^3+0.000001;
+comp_atk = 1-exp(-2/(0.61*ms));
+comp_rel = 1-exp(-1/(393*ms));
+comp_threshold = (1-0.40391764)^3+0.000001;
+// Blur and sine, two overdrives, the remaining shapers, then limiter lookahead.
+pdc_delay = 18 + 6 + 44 + look;
+pdc_bot_ch = 0;
+pdc_top_ch = 2;
+tail = ceil(1.25*srate);
+sub_flush = ceil(0.1*srate);
+drive_flush = ceil(0.25*srate);
+grit_flush = ceil(0.04*srate);
+ext_tail_size = tail;
+
+// Keep the delay lines and waveshaping table below the FFT workspace.
+sine_table = 8192;
+load_sine(sine_table);
+sample_buf = 16384;
+work = 4096;
+next_mem = 65536;
+hop = srate > 100000 ? 512 : srate > 50000 ? 256 : 128;
+fft_len = 2*hop;
+rate_scale = 48000/srate;
+
+function reserve(count) local(start) (
+  start = next_mem;
+  next_mem += count;
+  start;
+);
+
+// Run the first partition directly. Each FFT covers the rest, starting
+// one hop later, so neither the room nor the whip adds a block of delay.
+function prepare(frames, banks)
+instance(parts,slot,stride,history,hr,hi,xr,xi,first,outbuf,banks_used) (
+  banks_used = banks;
+  parts = max(1,ceil(frames/(rate_scale*hop))-1);
+  stride = parts*hop;
+  history = reserve(2*fft_len);
+  xr = reserve(2*stride);
+  xi = reserve(2*stride);
+  memset(xr,0,4*stride);
+  hr = reserve(banks*stride);
+  hi = reserve(banks*stride);
+  first = reserve(banks*hop);
+  outbuf = reserve(banks*hop);
+  slot = 0;
+);
+function response(n,frames,decay)
+instance(parts,stride,hr,hi,first)
+local(src,pos,i,j,p,t,w,k,x,a,b,c,d,real,imag,head,scale) (
+  src = sample_buf;
+  head = first+n*hop;
+  real = hr+n*stride;
+  imag = hi+n*stride;
+  p = -1;
+  pos = 0;
+  scale = 0.25/fft_len;
+  loop(parts+1,
+    i = 0;
+    memset(work,0,fft_len);
+    loop(hop,
+      k = floor(pos);
+      x = 0;
+      k < frames ? (
+        rate_scale == 1 ? x = src[k] : (
+          t = pos-k;
+          a = src[max(0,k-1)]; b = src[k];
+          c = src[min(frames-1,k+1)]; d = src[min(frames-1,k+2)];
+          x = b+0.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
+          x *= rate_scale;
+        );
+        decay > 0 ? x *= exp(-decay*max(0,pos-59));
+      );
+      p < 0 ? head[i] = x : work[i] = x*scale;
+      i += 1;
+      pos += rate_scale;
+    );
+    p >= 0 ? (
+      fft_real(work,fft_len);
+      w = work; j = p;
+      loop(hop,
+        real[j] = w[0]; imag[j] = w[1];
+        j += parts;
+        w += 2;
+      );
+    );
+    p += 1;
+  );
+);
+function capture()
+instance(history,slot,parts,xr,xi)
+local(r,s,w) (
+  memcpy(work,history+fft_len,fft_len);
+  memcpy(history+fft_len,history+3*hop,hop);
+  fft_real(work,fft_len);
+  slot -= 1;
+  slot < 0 ? slot = parts-1;
+  r = xr+slot;
+  s = xi+slot;
+  w = work;
+  loop(hop,
+    r[0] = r[parts] = w[0]; s[0] = s[parts] = w[1];
+    r += 2*parts; s += 2*parts;
+    w += 2;
+  );
+);
+function sum_tail(n)
+instance(parts,stride,slot,hr,hi,xr,xi,outbuf,valid)
+local(r,i,x,y,w) (
+  r = hr+n*stride; i = hi+n*stride;
+  x = xr+slot; y = xi+slot;
+  // WDL packs the real DC and Nyquist bins into the first pair.
+  work[0] = mem_multiply_sum(r,x,valid);
+  work[1] = mem_multiply_sum(i,y,valid);
+  w = work+2;
+  loop(hop-1,
+    r += parts; i += parts; x += 2*parts; y += 2*parts;
+    w[0] = mem_multiply_sum(r,x,valid)-mem_multiply_sum(i,y,valid);
+    w[1] = mem_multiply_sum(r,y,valid)+mem_multiply_sum(i,x,valid);
+    w += 2;
+  );
+  ifft_real(work,fft_len);
+  memcpy(outbuf+n*hop,work+hop,hop);
+);
+function convolve(x,a,b,c)
+instance(first,history,outbuf,last_tick,parts,valid,prev_a,prev_b,prev_c,banks_used)
+local(q,v,u) (
+  // A bypass gap invalidates old spectra. Only clear the small time buffers.
+  last_tick != tick-1 ? (
+    valid = 0;
+    memset(history,0,4*hop);
+    memset(outbuf,0,banks_used*hop);
+  );
+  last_tick = tick;
+  valid > 0 ? (
+    a > 0 && !prev_a ? this.sum_tail(0);
+    b > 0 && !prev_b ? this.sum_tail(1);
+    c > 0 && !prev_c ? this.sum_tail(2);
+  );
+  prev_a = a > 0; prev_b = b > 0; prev_c = c > 0;
+  q = history+reverse_pos;
+  q[0] = q[hop] = history[3*hop+hop_pos] = x;
+  u = outbuf+hop_pos;
+  v = 0;
+  a > 0 ? v += a*(mem_multiply_sum(first,q,hop)+u[0]);
+  b > 0 ? v += b*(mem_multiply_sum(first+hop,q,hop)+u[hop]);
+  c > 0 ? v += c*(mem_multiply_sum(first+2*hop,q,hop)+u[2*hop]);
+  hop_pos == hop-1 ? (
+    this.capture();
+    valid = min(parts,valid+1);
+    a > 0 ? this.sum_tail(0);
+    b > 0 ? this.sum_tail(1);
+    c > 0 ? this.sum_tail(2);
+  );
+  v;
+);
+// Build the responses at 48 kHz. The partition builder resamples them
+// once for the track's rate. The two sides share part of the room decay.
+function finish_ir(buf,n,energy) local(i,g) (
+  i = 0;
+  loop(128,
+    buf[n-128+i] *= (127-i)/127;
+    i += 1;
+  );
+  g = energy/sqrt(max(0.000001,mem_multiply_sum(buf,buf,n)));
+  i = 0;
+  loop(n, buf[i] *= g; i += 1; );
+);
+
+function step_seed(seed) local(v) (
+  v = seed*16807;
+  v-floor(v/2147483647)*2147483647;
+);
+function room_ir(buf,side)
+local(i,shared,seed,amp,a,b,x,low,mid,air,damped,l,r,y,z1,z2,z3) (
+  shared = 37831;
+  seed = side ? 11743 : 68713;
+  l = side ? 149 : 106;
+  r = side ? 389 : 443;
+  low = mid = air = damped = z1 = z2 = z3 = 0;
+  i = 0;
+  amp = 1;
+  loop(24576,
+    shared = step_seed(shared);
+    seed = step_seed(seed);
+    a = shared/1073741824-1;
+    b = seed/1073741824-1;
+    x = (0.66*a+0.75*b)*min(1,i/350);
+    i == l ? x += 2.45;
+    i == r ? x -= 2.3;
+    i == l+r+97 ? x += 1.9;
+    low += 0.031*(x-low);
+    mid += 0.078*(x-low-mid);
+    air += 0.72*(x-low-air);
+    damped += 0.65*(air-damped);
+    y = damped+air+3.4*mid;
+    buf[i] = amp*(0.2*y+0.45*z1+0.3*z2+0.05*z3);
+    z3 = z2; z2 = z1; z1 = y;
+    amp *= 0.9998;
+    i += 1;
+  );
+  finish_ir(buf,24576,5.1);
+);
+
+// In-place Schroeder allpass. Read backwards for the feed-forward tap.
+function scatter(buf,n,d,g) local(i) (
+  i = d;
+  loop(n-d, buf[i] += g*buf[i-d]; i += 1; );
+  loop(n-d, i -= 1; buf[i] = buf[i-d]-g*buf[i]; );
+  loop(d, i -= 1; buf[i] *= -g; );
+);
+function whip_ir(buf,n,start,gap,energy) local(i) (
+  memset(buf,0,n);
+  buf[start] = 1;
+  scatter(buf,n,gap,0.65);
+  scatter(buf,n,floor(gap*0.27),-0.44);
+  scatter(buf,n,7,0.38);
+  i = 0;
+  loop(6,
+    scatter(buf,n,1,0.38+0.092*i);
+    i += 1;
+  );
+  finish_ir(buf,n,energy);
+);
+
+function load_room() (
+  this.prepare(24576,3);
+  this.response(0,24576,0.00035668);
+  this.response(1,24576,0.00013364);
+  this.response(2,24576,0);
+);
+function whip_pair(bank,n,start,gap,energy) (
+  whip_ir(sample_buf,n,start,gap,energy);
+  whip_l.response(bank,n,0);
+  whip_r.response(bank,n,0);
+);
+room_ir(sample_buf,0); hall_l.load_room();
+room_ir(sample_buf,1); hall_r.load_room();
+smear_l.prepare(6144,1); load_blur_l(sample_buf); smear_l.response(0,6144,0);
+smear_r.prepare(6144,1); load_blur_r(sample_buf); smear_r.response(0,6144,0);
+whip_l.prepare(6656,3); whip_r.prepare(6656,3);
+whip_pair(0,2560,91,173,0.64);
+whip_pair(1,4096,179,357,0.84);
+whip_pair(2,6656,327,637,1.17);
+freembuf(next_mem);
+
+// Four-pole Linkwitz-Riley crossovers.
+function tune(freq) instance(k,g,kg,damp) (
+  k = tan($pi*freq/srate);
+  damp = sqrt(2)+k;
+  g = 1/(1+k*damp);
+  kg = k*g;
+);
+function split(x,c*) instance(s1,s2,s3,s4,s5,s6,lp,hp)
+local(a,b,h,l) (
+  b = x-s2;
+  a = c.g*s1+c.kg*b;
+  l = s2+c.k*a;
+  h = b-c.damp*a;
+  s1 = 2*a-s1; s2 = 2*l-s2;
+  b = l-s4;
+  a = c.g*s3+c.kg*b;
+  lp = s4+c.k*a;
+  s3 = 2*a-s3; s4 = 2*lp-s4;
+  b = h-s6;
+  a = c.g*s5+c.kg*b;
+  hp = b-c.damp*a;
+  s5 = 2*a-s5; s6 += 2*c.k*a;
+);
+cut.tune(209.617);
+lo.tune(128.29653);
+hi.tune(2500);
+subcut.tune(90);
+
+function biquad(freq,q,low,mid,high)
+instance(b0,b1,b2,a1,a2)
+local(f,m,u,v,z) (
+  f = tan($pi*min(0.47,freq/srate));
+  m = f/q;
+  u = f*f;
+  v = low*u;
+  z = 1/(1+m+u);
+  b0 = (high+mid*m+v)*z;
+  b1 = 2*(v-high)*z;
+  b2 = (high-mid*m+v)*z;
+  a1 = 2*(u-1)*z;
+  a2 = (1-m+u)*z;
+);
+function shelf(freq,q,gain,treble)
+local(amp,f) (
+  amp = exp(gain*db);
+  f = tan($pi*min(0.45,freq/srate)) * amp^(treble ? 0.25 : -0.25);
+  this.biquad(atan(f)*srate/$pi,q,treble ? 1 : amp,sqrt(amp),treble ? amp : 1);
+);
+function filter(x,c*) instance(s1,s2) local(y) (
+  y = c.b0*x+s1;
+  s1 = c.b1*x-c.a1*y+s2;
+  s2 = c.b2*x-c.a2*y;
+  y;
+);
+function dc(x) instance(avg) local(y) (
+  y = x-avg;
+  avg += dc_step*y;
+  y;
+);
+// A matched 48 dB/octave Linkwitz-Riley crossover keeps the original
+// sub under the processed harmonics. Both sources include the rack delay.
+sub_lp1.biquad(90,0.54119610015,1,0,0);
+sub_lp2.biquad(90,1.30656296488,1,0,0);
+sub_hp1.biquad(90,0.54119610015,0,0,1);
+sub_hp2.biquad(90,1.30656296488,0,0,1);
+function restore_low(dry,blend) local(low,high) (
+  low = this.l2.filter(this.l1.filter(dry,sub_lp1),sub_lp2);
+  low = this.l4.filter(this.l3.filter(low,sub_lp1),sub_lp2);
+  high = this.h2.filter(this.h1.filter(blend,sub_hp1),sub_hp2);
+  high = this.h4.filter(this.h3.filter(high,sub_hp1),sub_hp2);
+  low+high;
+);
+
+bright.shelf(4189.45,0.43502,10.94737,1);
+notch.biquad(185.9335,0.76032,1,exp(-8.105264*db),1);
+weight.shelf(209.617,0.644886,2.395792,0);
+body.shelf(209.617,0.56951,3.679996,0);
+hp30.biquad(30,sqrt(0.5),0,0,1);
+hp20.biquad(20,sqrt(0.5),0,0,1);
+grit_hp.biquad(302,0.7344,0,0,1);
+// Two cascaded half-band stages run each transfer curve at 4x.
+function half(a,b)
+instance(u,v,s,t,re,im)
+local(x,y) (
+  x = u+0.0387502*a; u = a-0.0387502*x;
+  y = v+0.1585135*b; v = b-0.1585135*y;
+  re = s+0.3747362*x; s = x-0.3747362*re;
+  im = t+0.7332992*y; t = y-0.7332992*im;
+);
+function fold(x) local(a,f,n,k) (
+  a = abs(x);
+  a <= 1 ? x : (
+    f = a-1;
+    n = floor(log(1+0.1*f)*4.481420118);
+    k = 0.8^n;
+    sign(x)*sin(0.5*$pi*(1+2*n+0.8*(k*(f+10)-10)));
+  );
+);
+function sine_shape(x) local(p,n,t,i) (
+  p = abs(x)*sine_scale;
+  n = floor(p);
+  t = 512*min(p-n,1-(p-n));
+  i = min(255,floor(t));
+  sign(x)*(n&1 ? -1 : 1)*(sine_table[i]+(t-i)*(sine_table[i+1]-sine_table[i]));
+);
+function curve(x,kind) local(a,v) (
+  kind == 0 ? sine_shape(x)
+  : kind == 1 ? (
+    v = max(-1,min(1,2*x));
+    0.25*v/(tube_base+(1-tube_base)*abs(v));
+  )
+  : kind == 2 ? 0.25*fold(x*fold_gain)
+  : kind == 3 ? (
+    v = 2.09215906*x;
+    a = abs(v);
+    0.25*(a < 0.5 ? v : sign(v)*(1.5-1/(a+0.5)));
+  )
+  : kind == 4 ? max(-0.25,min(0.25,0.5*x))
+  : 0.25*fold(x*grit_gain);
+);
+function shape_pair(x,kind) (
+  this.up.half(x,x);
+  this.down.half(curve(this.up.im,kind),curve(this.up.re,kind));
+  0.5*(this.down.re+this.down.im);
+);
+function shape(x,kind) instance(z1,z2,z3)
+local(a,b,y) (
+  this.up.half(x,x);
+  a = this.inner.shape_pair(this.up.re,kind);
+  b = this.inner.shape_pair(this.up.im,kind);
+  this.down.half(b,a);
+  y = z3;
+  z3 = z2; z2 = z1; z1 = 0.499915447*(this.down.re+this.down.im);
+  y;
+);
+function grit_path(x) instance(prev) local(y,z) (
+  y = this.hp.filter(this.fold.shape(x,5),grit_hp);
+  z = 0.8902*(0.745*y+0.255*prev);
+  prev = y;
+  z;
+);
+
+sine_scale = (2.445+28.9*0.25894734^2)/$pi;
+tube_base = 1-0.989*0.6600877;
+fold_gain = 2*(1+2129.9*0.12087719^3);
+grit_gain = 2*(1+2129.9*0.13517544^3);
+sine_wet = sin($pi*28.50877/200)^2;
+fold_wet = sin($pi*20.17544/200)^2;
+
+function knee(x) local(a) (
+  a = abs(x)-0.889533;
+  a <= 0 ? x : sign(x)*(0.98837-0.197674/(1+exp(min(40,20.23534*a))));
+);
+// A 2x interpolated soft knee with a half-band decimator.
+function drive_clip(x) instance(x1,x2,x3,e1,e2,e3,o1,o2,o3)
+local(e,y) (
+  e = knee(0.5625*(x1+x2)-0.0625*(x+x3));
+  y = 0.5*o3+0.28125*(e1+e2)-0.03125*(e+e3);
+  x3 = x2; x2 = x1; x1 = x;
+  o3 = o2; o2 = o1; o1 = knee(x);
+  e3 = e2; e2 = e1; e1 = e;
+  y;
+);
+function drive_pair(gain,threshold) instance(env)
+local(l,r,a,v) (
+  l = gain*this.lb.filter(this.la.filter(wl,hp30),hp20);
+  r = gain*this.rb.filter(this.ra.filter(wr,hp30),hp20);
+  a = max(abs(l),abs(r));
+  env += (a > env ? agc_atk : agc_rel)*(a-env);
+  v = env > threshold ? (threshold/env)^0.9 : 1;
+  wl = this.left.drive_clip(l*v);
+  wr = this.right.drive_clip(r*v);
+);
+od_gain = exp((0.9+0.39*26.8421024)*db);
+od_threshold = 0.98837*exp(0.05*26.8421024*db);
+cr_gain = exp((0.9+0.39*25)*db);
+cr_threshold = 0.98837*exp(0.05*25*db);
+
+function set_band(depth,atk_ms,rel_ms,trim)
+instance(attack,release,threshold,gain) (
+  attack = 1-exp(-1/(ms*atk_ms));
+  release = exp(-1/(ms*rel_ms));
+  threshold = exp(-db*depth*0.265350878^2);
+  gain = exp(db*trim);
+);
+function compress(l,r)
+instance(attack,release,threshold,gain,power,env)
+local(rms) (
+  power += rms_step*(l*l+r*r-power);
+  rms = sqrt(max(0,power));
+  env = rms > env ? rms+(env-rms)*attack : env*release;
+  env > threshold ? gain*max(0.01,(threshold/env)^0.75) : gain;
+);
+bass.set_band(135.2,90.091*2.13392,36.49698,7.5);
+mid.set_band(120.8,90.091,36.49698,0);
+top.set_band(142,90.091*0.60268,36.49698*0.468,0);
+
+function delay(x,n,base) instance(index) local(y) (
+  y = base[index];
+  base[index] = x;
+  index += 1;
+  index >= n ? index = 0;
+  y;
+);
+function approach(value,target) (
+  abs(target-value) < 0.000001 || moving == 1 ? target : value+slew*(target-value);
+);
+function protect(x) local(a) (
+  a = abs(x);
+  a <= 0.9 ? x : sign(x)*(0.98-0.0064/(a-0.82));
+);
+
+@slider
+in_t = exp(db*input_db);
+out_t = exp(db*output_db);
+cr_t = sin($pi*crush/200)^2;
+gr_t = sin($pi*0.502193*grit/200)^2;
+bl_t = blur/100;
+wh_t = sin($pi*whip/200)^2;
+mix_t = mix/100;
+sub_t = keep_sub == 1;
+restore_t = keep_sub == 2 && mix_t > 0;
+rm1_t = room == 1;
+rm2_t = room == 2;
+rm3_t = room == 3;
+sz1_t = whip_size == 0;
+sz2_t = whip_size == 1;
+sz3_t = whip_size == 2;
+moving = ceil(0.08*srate);
+!awake ? (
+  input_gain = in_t; output_gain = out_t;
+  cr = cr_t; gr = gr_t; bl = bl_t; wh = wh_t;
+  wet = mix_t; clean = sub_t; restore = restore_t;
+  rm1 = rm1_t; rm2 = rm2_t; rm3 = rm3_t;
+  sz1 = sz1_t; sz2 = sz2_t; sz3 = sz3_t;
+  moving = 0;
+);
+
+@sample
+max(abs(spl0),abs(spl1)) > 0.00000000001 ? awake = tail;
+awake > 0 ? (
+  awake -= 1;
+  moving > 0 ? (
+    input_gain = approach(input_gain,in_t); output_gain = approach(output_gain,out_t);
+    cr = approach(cr,cr_t); gr = approach(gr,gr_t);
+    bl = approach(bl,bl_t); wh = approach(wh,wh_t);
+    wet = approach(wet,mix_t); clean = approach(clean,sub_t);
+    restore = approach(restore,restore_t);
+    rm1 = approach(rm1,rm1_t); rm2 = approach(rm2,rm2_t); rm3 = approach(rm3,rm3_t);
+    sz1 = approach(sz1,sz1_t); sz2 = approach(sz2,sz2_t); sz3 = approach(sz3,sz3_t);
+    moving -= 1;
+  );
+  dl = dry_l.delay(spl0,pdc_delay,0);
+  dr = dry_r.delay(spl1,pdc_delay,1024);
+  wet > 0 ? wet_tail = tail;
+  wet_tail > 0 ? (
+    wet_tail -= 1;
+    tick += 1;
+    reverse_pos = hop-1-hop_pos;
+    // Only Keep clean removes bass before the effects.
+    il = wet > 0 ? spl0 : 0; ir = wet > 0 ? spl1 : 0;
+    clean > 0 ? sub_tail = sub_flush;
+    sub_tail > 0 ? (
+      sub_tail -= 1;
+      sub_l.split(clean > 0 ? il : 0,subcut); sub_r.split(clean > 0 ? ir : 0,subcut);
+      il += clean*(sub_l.hp-il); ir += clean*(sub_r.hp-ir);
+      low_l = direct_l.delay(sub_l.lp,pdc_delay,512);
+      low_r = direct_r.delay(sub_r.lp,pdc_delay,1536);
+    );
+    split_l.split(il*input_gain,cut);
+    split_r.split(ir*input_gain,cut);
+    wl = split_l.hp; wr = split_r.hp;
+
+    // Upper branch: warehouse, blur, high shelf, compressor and sine shaper.
+    room_on = rm1+rm2+rm3;
+    room_on > 0 ? (
+      room_dry = 0.99985*(1-0.01758409*room_on);
+      wl = wl*room_dry+0.132605*hall_l.convolve(wl,rm1,rm2,rm3);
+      wr = wr*room_dry+0.132605*hall_r.convolve(wr,rm1,rm2,rm3);
+    );
+    bl > 0 ? (
+      sm_l = smear_l.convolve(wl,1,0,0);
+      sm_r = smear_r.convolve(wr,1,0,0);
+    );
+    bl_dry = 0.99985*min(1,2*(1-bl));
+    bl_wet = min(1,2*bl);
+    wl = bl_dry*bode_l.delay(wl,11,2048)+bl_wet*sm_l;
+    wr = bl_dry*bode_r.delay(wr,11,2064)+bl_wet*sm_r;
+    wl = 0.999847*eq_l.filter(wl,bright);
+    wr = 0.999847*eq_r.filter(wr,bright);
+    pk = max(abs(wl),abs(wr));
+    reduction = pk > comp_threshold ? 0.745613*log(pk/comp_threshold) : 0;
+    gr_db += (reduction > gr_db ? comp_atk : comp_rel)*(reduction-gr_db);
+    gain = 2.02795*exp(-gr_db);
+    wl = comp_l.dc(max(-1,min(1,wl*gain)));
+    wr = comp_r.dc(max(-1,min(1,wr*gain)));
+    wl = (1-sine_wet*sine_wet)*sd_l.delay(wl,7,2080)+sine_wet*sh_l.dc(sine_l.shape(wl,0));
+    wr = (1-sine_wet*sine_wet)*sd_r.delay(wr,7,2096)+sine_wet*sh_r.dc(sine_r.shape(wr,0));
+
+    // Recombine before the two overdrive stages, tube and fold.
+    wl += 0.999847*split_l.lp;
+    wr += 0.999847*split_r.lp;
+    od1.drive_pair(od_gain,od_threshold);
+    od2.drive_pair(od_gain,od_threshold);
+    wl = tube_l.shape(wl/3,1);
+    wr = tube_r.shape(wr/3,1);
+    wl = (1-fold_wet*fold_wet)*fd_l.delay(wl,7,2112)+fold_wet*fold_l.shape(wl,2);
+    wr = (1-fold_wet*fold_wet)*fd_r.delay(wr,7,2128)+fold_wet*fold_r.shape(wr,2);
+
+    ll.split(wl,lo); lr.split(wr,lo);
+    hl.split(ll.hp,hi); hr.split(lr.hp,hi);
+    gl = bass.compress(ll.lp,lr.lp);
+    gm = mid.compress(hl.lp,hr.lp);
+    gh = top.compress(hl.hp,hr.hp);
+    wl = mb_l.dc(max(-2,min(2,2.31731*(ll.lp*gl+hl.lp*gm+hl.hp*gh))))*0.35055;
+    wr = mb_r.dc(max(-2,min(2,2.31731*(lr.lp*gl+hr.lp*gm+hr.hp*gh))))*0.35055;
+    wl = 0.999695*wt_l.filter(bell_l.filter(wl,notch),weight);
+    wr = 0.999695*wt_r.filter(bell_r.filter(wr,notch),weight);
+
+    target = max(1,max(abs(wl),abs(wr))/lim_threshold);
+    hold <= 0 || target > held ? (held = target; hold = look;);
+    hold -= 1;
+    lim_env += (held > lim_env ? lim_atk : lim_rel)*(held-lim_env);
+    wl = 1.02072*post_l.filter(lim_l.dc(ahead_l.delay(wl,look,2304)/lim_env),body);
+    wr = 1.02072*post_r.filter(lim_r.dc(ahead_r.delay(wr,look,3072)/lim_env),body);
+
+    // Soft clip, Crush, X-Shaper, then the high-passed Grit fold.
+    wl = 2.410665*clip_l.shape(wl,3);
+    wr = 2.410665*clip_r.shape(wr,3);
+    cd_l = crush_l.delay(wl,9,2144);
+    cd_r = crush_r.delay(wr,9,2160);
+    cr > 0 ? drive_tail = drive_flush;
+    drive_tail > 0 ? (
+      drive_tail -= 1;
+      cr <= 0 ? wl = wr = 0;
+      cr1.drive_pair(cr_gain,cr_threshold);
+      cr2.drive_pair(cr_gain,cr_threshold);
+      cr3.drive_pair(cr_gain,cr_threshold);
+      cd_l = cd_l*(1-cr*cr)+cr*wl/3;
+      cd_r = cd_r*(1-cr*cr)+cr*wr/3;
+    );
+    wl = 2.54878*xdc_l.dc(x_l.shape(1.36088*cd_l,4));
+    wr = 2.54878*xdc_r.dc(x_r.shape(1.36088*cd_r,4));
+    gd_l = grit_l.delay(wl,7,2176);
+    gd_r = grit_r.delay(wr,7,2192);
+    gr > 0 ? grit_tail = grit_flush;
+    grit_tail > 0 ? (
+      grit_tail -= 1;
+      gr <= 0 ? wl = wr = 0;
+      gd_l = gd_l*(1-gr*gr)+gr*ghp_l.grit_path(wl);
+      gd_r = gd_r*(1-gr*gr)+gr*ghp_r.grit_path(wr);
+    );
+    wl = 1.28025*gd_l; wr = 1.28025*gd_r;
+    wh > 0 ? (
+      wl = 0.99985*(1-wh*wh)*wl+wh*whip_l.convolve(wl,sz1,0.78*sz2,0.54*sz3);
+      wr = 0.99985*(1-wh*wh)*wr+wh*whip_r.convolve(wr,sz1,0.78*sz2,0.54*sz3);
+    );
+    hop_pos = (hop_pos+1) & (hop-1);
+    wl = output_gain*wl+clean*low_l;
+    wr = output_gain*wr+clean*low_r;
+    wl = dl+wet*(wl-dl);
+    wr = dr+wet*(wr-dr);
+    // Split after Mix so partial blends carry the clean low band once.
+    restore > 0 ? restore_tail = sub_flush;
+    restore_tail > 0 ? (
+      restore_tail -= 1;
+      restore > 0 ? (
+        wl += restore*(return_l.restore_low(dl,wl)-wl);
+        wr += restore*(return_r.restore_low(dr,wr)-wr);
+      ) : (
+        return_l.restore_low(0,0);
+        return_r.restore_low(0,0);
+      );
+    );
+    spl0 = wet > 0 ? protect(wl) : dl;
+    spl1 = wet > 0 ? protect(wr) : dr;
+  ) : (
+    spl0 = dl; spl1 = dr;
+  );
+) : (
+  spl0 = spl1 = 0;
+);
