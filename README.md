@@ -83,6 +83,10 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 
 - **BP Vocal Strip**: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Each module has an on/off switch. The compressors learn makeup gain and multiband thresholds from the first 10 seconds of active audio.
 
+### Vocoders
+
+- **BP Vocoder** shapes a carrier with the sound of a voice or instrument across 4 to 40 bands. Use noise, the input itself, a pitch-tracking oscillator or an external carrier on channels 3/4. Each band has its own level control.
+
 ## Scripts
 
 Scripts are added to REAPER's Actions list.
