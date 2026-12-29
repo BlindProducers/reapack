@@ -1,0 +1,533 @@
+desc:BP Spectral Gate
+author: Blind Producers
+version: 1.0
+tags: spectral gate filter dynamics stereo sidechain
+changelog:
+  Initial release.
+provides:
+  BP Spectral Gate.jsfx.rpl
+about:
+  Gate, expand or duck individual frequencies. Set separate levels above and below the threshold and outside the selected band. Use channels 3/4 to open the gate from another track.
+  - Ripple moves the threshold in waves across the spectrum.
+  - Mist lets the gated frequencies ring. Droplets turns them into short tones that bend in pitch.
+  - Listen isolates the gate bands, sidechain and water effects.
+
+slider1:threshold_db=-48<-100,0,0.1>Threshold (dB)
+slider2:reference=0<0,1,1{Absolute,Relative to peak bin}>Threshold reference
+slider3:above_db=0<-100,12,0.1>Super Energy (dB)
+slider4:below_db=-100<-100,12,0.1>Sub Energy (dB)
+slider5:gate_mode=0<0,2,1{Gate,Expand,Duck}>Mode
+slider6:ratio=3<1,20,0.1>Expansion ratio
+slider7:knee_db=4<0,30,0.1>Knee (dB)
+slider8:hyst_db=3<0,24,0.1>Hysteresis (dB)
+slider9:attack_ms=2<0,500,0.1>Attack (ms)
+slider10:hold_ms=12<0,1000,1>Hold (ms)
+slider11:release_ms=75<0,3000,1>Release (ms)
+slider12:tilt_db=0<-12,12,0.1>Threshold tilt (dB per octave)
+slider13:smooth_hz=0<0,2000,1>Frequency smoothing (Hz)
+slider14:key_source=0<0,1,1{Input,External 3/4}>Sidechain
+slider15:link_pc=100<0,100,1>Stereo link (%)
+slider16:center_hz=1000<20,20000,1:log>Center frequency (Hz)
+slider17:width_hz=40000<20,40000,1:log>Bandwidth (Hz)
+slider18:low_db=0<-100,12,0.1>Low level (dB)
+slider19:high_db=0<-100,12,0.1>High level (dB)
+slider20:speed_hz=0.4<0.01,12,0.01:log>Speed (Hz)
+slider21:sync_div=0<0,9,1{Off,1/16,1/8 triplet,1/8,1/4 triplet,1/4,1/2,1 bar,2 bars,4 bars}>Tempo sync
+slider22:center_mod=0<-6,6,0.01>Center modulation (octaves)
+slider23:width_mod=0<-100,100,1>Bandwidth modulation (%)
+slider24:ripple_db=0<0,30,0.1>Ripple (dB)
+slider25:spacing_oct=0.75<0.125,4,0.025>Ripple spacing (octaves)
+slider26:mist_pc=0<0,100,1>Mist (%)
+slider27:mist_ms=1100<50,8000,1:log>Mist decay (ms)
+slider28:drops_pc=0<0,100,1>Droplets (%)
+slider29:density=10<1,36,0.1>Droplet density (per second)
+slider30:length_ms=230<30,950,1>Droplet length (ms)
+slider31:bend_st=6<-12,12,0.1>Droplet pitch bend (semitones)
+slider32:spread_pc=75<0,100,1>Water spread (%)
+slider33:resolution=2<0,4,1{512,1024,2048,4096,8192}>FFT size
+slider34:listen=0<0,7,1{Output,Above threshold,Below threshold,Outside band,Sidechain,Mist,Droplets,Removed}>Listen
+slider35:mix_pc=100<0,100,1>Mix (%)
+slider36:output_db=0<-36,12,0.1>Output (dB)
+slider37:ceiling_db=-0.1<-12,0,0.1>Peak ceiling (dBFS)
+
+in_pin:Input left
+in_pin:Input right
+in_pin:Sidechain left
+in_pin:Sidechain right
+out_pin:Output left
+out_pin:Output right
+
+@init
+ext_nodenorm = 1;
+twopi = 2*$pi;
+db_unit = log(10)/20;
+power_db = 0.5/db_unit;
+ms = srate*0.001;
+slew = 1-exp(-1/(5*ms));
+fade_step = 1/(4*ms);
+fade_gain = 1;
+dc_step = 1-exp(-twopi*10/srate);
+span = ceil(ms);
+
+// Each real FFT fits within one 65536-slot page. Two extra slots hold Nyquist.
+spec_l = 0; spec_r = 12288; aux_l = 24576; aux_r = 36864;
+window = 49152; synth = 57344;
+in_l = 65536; in_r = 73728; key_l = 81920; key_r = 90112;
+out_l = 98304; out_r = 106496;
+stride = 4112;
+octave = 114688; wave_s = octave+stride; wave_c = wave_s+stride;
+drop_weight = wave_c+stride; cumulative = drop_weight+stride;
+rot_l = cumulative+stride; rot_r = rot_l+2*stride; decay = rot_r+2*stride;
+mask_l = decay+stride; mask_r = mask_l+stride; work_buf = mask_r+stride;
+state_l = work_buf+stride; state_r = state_l+3*stride;
+mist_l = state_r+3*stride; mist_r = mist_l+2*stride;
+voices = mist_r+2*stride; voice_size = 10; max_voices = 48;
+delay_l = voices+max_voices*voice_size; delay_r = delay_l+span;
+limit_buf = delay_r+span; mem_end = limit_buf+span;
+memset(0,0,mem_end);
+freembuf(mem_end);
+fft_len = 0;
+phase = 0;
+rand_seed = 731;
+lim_gain = 1;
+pdc_bot_ch = 0; pdc_top_ch = 2;
+
+function level(v) ( v <= -100 ? 0 : exp(v*db_unit); );
+function random_unit() (
+  rand_seed = (rand_seed*16807) % 2147483647;
+  rand_seed/2147483647;
+);
+
+function configure_fft(size) local(k,w,hz) (
+  fft_len = size;
+  half_len = fft_len/2;
+  num_bins = half_len+1;
+  hop = fft_len/4;
+  dt = hop/srate;
+  hz_step = srate/fft_len;
+  wrap = fft_len-1;
+  // A bin-centred sine of amplitude one measures 0 dBFS.
+  calibration = sqr(2/fft_len);
+  k = 0;
+  loop(fft_len,
+    w = 0.5-0.5*cos(twopi*k/fft_len);
+    window[k] = w;
+    // Four squared Hann windows sum to 1.5. The FFT round trip scales by 2N.
+    synth[k] = w/(3*fft_len);
+    k += 1;
+  );
+  k = 0;
+  loop(num_bins,
+    hz = k*hz_step;
+    octave[k] = log(max(20,hz)*0.001)/log(2);
+    drop_weight[k] = hz >= 100 && hz <= min(7500,0.22*srate) ?
+        min(1,sqr(hz/550))*min(1,sqr(3200/hz)) : 0;
+    k += 1;
+  );
+  memset(in_l,0,6*8192);
+  memset(state_l,0,voices-state_l);
+  pos = filled = live_frames = idle_frames = signal_seen = 0;
+  dc_l = dc_r = 0;
+  nvoices = until_drop = 0;
+  prev_space = prev_spread = prev_decay = -1;
+  pdc_delay = fft_len+span;
+);
+
+// The rotations stay fixed across frames. Changing the width preserves the pattern.
+function water_tables() local(k,j,seed,p,q) (
+  seed = 1933;
+  k = j = 0;
+  loop(num_bins,
+    seed = (seed*16807) % 2147483647;
+    p = twopi*seed/2147483647;
+    seed = (seed*16807) % 2147483647;
+    q = (seed/2147483647-0.5)*$pi*spread_pc*0.01;
+    rot_l[j] = cos(p+q); rot_l[j+1] = sin(p+q);
+    rot_r[j] = cos(p-q); rot_r[j+1] = sin(p-q);
+    seed = (seed*16807) % 2147483647;
+    decay[k] = exp(-log(1000)*hop/(ms*mist_ms*(0.6+0.4*seed/2147483647)));
+    k += 1; j += 2;
+  );
+  prev_spread = spread_pc; prev_decay = mist_ms;
+);
+
+function settings() local(sz,k,angle) (
+  sz = 512 << floor(resolution+0.5);
+  sz != fft_len && started && fade_gain > 0 ? (
+    resize = 1;
+  ) : (
+    resize = 0;
+    sz != fft_len ? configure_fft(sz);
+  );
+  spacing_oct != prev_space ? (
+    k = 0;
+    loop(num_bins,
+      angle = twopi*octave[k]/spacing_oct;
+      wave_c[k] = cos(angle); wave_s[k] = sin(angle);
+      k += 1;
+    );
+    prev_space = spacing_oct;
+  );
+  attack_step = attack_ms > 0 ? 1-exp(-hop/(attack_ms*ms)) : 1;
+  release_step = release_ms > 0 ? 1-exp(-hop/(release_ms*ms)) : 1;
+  hold_frames = ceil(hold_ms*ms/hop);
+  link == 1 && link_pc < 100 ? memcpy(state_r,state_l,3*num_bins);
+  link = link_pc*0.01;
+  radius = min(half_len,floor(0.5+smooth_hz/hz_step));
+  open_level = level(above_db); shut_level = level(below_db);
+  low_gain = level(low_db); high_gain = level(high_db);
+  mix_target = listen == 0 ? mix_pc*0.01 : listen == 7 ? -1 : 1;
+  sleeping && mix_target !== 0 ? warmup = fft_len;
+  dry_target = listen == 7 ? 1 : 1-mix_target;
+  gain_target = exp(output_db*db_unit);
+  ceil_target = exp(ceiling_db*db_unit);
+  drop_target = listen == 6 ? 1 : (listen == 0 || listen == 7) ? drops_pc*0.01 : 0;
+  mist_wet = listen == 5 ? 1 :
+    (listen == 0 || listen == 7) && drops_pc < 100 ? mist_pc*0.01 : 0;
+  mist_wet > 0 && (prev_decay != mist_ms || prev_spread != spread_pc) ? water_tables();
+  mist_wet == 0 && mist_on ? (
+    memset(mist_l,0,voices-mist_l);
+    live_frames = min(4,live_frames);
+  );
+  mist_on = mist_wet > 0;
+  tail_frames = mist_on ? ceil(1.6*mist_ms*ms/hop) : 0;
+  ext_tail_size = pdc_delay+fft_len+max(ceil(srate*1.35),tail_frames*hop);
+  drop_bend = 2^(bend_st/12)-1;
+  init_done == 0 ? (
+    dry_now = dry_target; mix_now = mix_target; gain_now = gain_target; ceiling = ceil_target;
+    drop_now = drop_target; init_done = 1;
+  );
+);
+
+function analyse(buf,ring) local(k,idx) (
+  k = 0; idx = pos;
+  loop(fft_len,
+    buf[k] = ring[idx]*window[k];
+    k += 1; idx = (idx+1)&wrap;
+  );
+  fft_real(buf,fft_len); fft_permute(buf,half_len);
+  buf[fft_len] = buf[1]; buf[1] = buf[fft_len+1] = 0;
+);
+
+function synthesise(buf,ring) local(k,idx) (
+  buf[1] = buf[fft_len];
+  fft_ipermute(buf,half_len); ifft_real(buf,fft_len);
+  k = 0; idx = pos;
+  loop(fft_len,
+    ring[idx] += buf[k]*synth[k];
+    k += 1; idx = (idx+1)&wrap;
+  );
+);
+
+// One envelope, latch and hold counter per frequency and independent channel.
+function envelope(st,diff) local(x,v,target) (
+  diff >= 0 ? st[1] = 1;
+  x = diff + st[1]*hyst_db;
+  x >= 0 ? (
+    st[2] = hold_frames;
+    target = 1;
+  ) : st[2] > 0 ? (
+    st[2] -= 1;
+    target = 1;
+  ) : (
+    x <= -knee_db ? st[1] = 0;
+    gate_mode == 1 ? (
+      knee_db > 0 && x > -knee_db ? x *= -x/knee_db;
+      target = exp(db_unit*(ratio-1)*x);
+    ) : (
+      v = knee_db > 0 ? max(0,1+x/knee_db) : 0;
+      target = v*v*(3-2*v);
+    );
+  );
+  v = st[0];
+  v += (target-v)*(target > v ? attack_step : release_step);
+  st[0] = v < 0.000000001 ? 0 : v;
+);
+
+// A running sum keeps the work per bin constant at any smoothing radius.
+function smooth_mask(buf) local(k,lo,hi,total) (
+  lo = hi = total = k = 0;
+  loop(radius, total += buf[hi]; hi += 1; );
+  loop(num_bins,
+    hi < num_bins ? (total += buf[hi]; hi += 1;);
+    k > radius ? (total -= buf[lo]; lo += 1;);
+    work_buf[k] = min(1,max(0,total/(hi-lo)));
+    k += 1;
+  );
+  memcpy(buf,work_buf,num_bins);
+);
+
+function bin_power(ptr) ( sqr(ptr[0])+sqr(ptr[1]); );
+
+function detect(a,b) local(k,j,pa,pb,strong,ref_power,threshold,margin,correction,st) (
+  ref_power = 1/calibration;
+  reference == 1 ? (
+    ref_power = 0; j = 0;
+    loop(num_bins,
+      correction = j == 0 || j == fft_len ? 0.25 : 1;
+      ref_power = max(ref_power,correction*max(bin_power(a+j),bin_power(b+j)));
+      j += 2;
+    );
+    ref_power = max(ref_power,0.000000000001/calibration);
+  );
+  threshold = threshold_db+power_db*log(ref_power);
+  k = j = st = 0;
+  loop(num_bins,
+    pa = bin_power(a+j); pb = bin_power(b+j);
+    strong = max(pa,pb);
+    margin = threshold+tilt_db*octave[k];
+    ripple_db > 0 ? margin += ripple_db*(wave_s[k]*cos_phase-wave_c[k]*sin_phase);
+    k == 0 || k == half_len ? margin += 6.020599913;
+    link >= 1 ? (
+      mask_l[k] = envelope(state_l+st,power_db*log(max(strong,10^-32))-margin);
+    ) : (
+      mask_l[k] = envelope(state_l+st,power_db*log(max(pa+(strong-pa)*link,10^-32))-margin);
+      mask_r[k] = envelope(state_r+st,power_db*log(max(pb+(strong-pb)*link,10^-32))-margin);
+    );
+    k += 1; j += 2; st += 3;
+  );
+  radius > 0 ? (
+    smooth_mask(mask_l);
+    link < 1 ? smooth_mask(mask_r);
+  );
+  right_mask = link >= 1 ? mask_l : mask_r;
+);
+
+// A captured bin advances by k quarter turns per hop. The random rotation
+// diffuses the attack, while the exact phase advance keeps each tail in tune.
+function diffuse(ptr,rot,k,re,im) local(x,y,tmp) (
+  x = ptr[0]*decay[k]; y = ptr[1]*decay[k];
+  re*re+im*im >= x*x+y*y ? (
+    x = re*rot[0]-im*rot[1]; y = re*rot[1]+im*rot[0];
+  ) : (
+    k&1 ? (tmp = x; x = -y; y = tmp;);
+    k&2 ? (x = -x; y = -y;);
+  );
+  abs(x)+abs(y) < 0.0000000001 ? x = y = 0;
+  ptr[0] = x; ptr[1] = y;
+);
+
+function process_bin(ptr,mem,rot,bin,gate) local(raw,mult,inside,real,imag,p) (
+  listen >= 1 && listen <= 3 ? (
+    mult = listen == 1 ? pass*gate : listen == 2 ? pass*(1-gate) : (1-pass);
+    ptr[0] *= mult; ptr[1] *= mult;
+    0;
+  ) : (
+    gate_mode == 2 ? gate = 1-gate;
+    raw = shut_level+(open_level-shut_level)*gate;
+    inside = pass*raw;
+    real = ptr[0]*inside; imag = ptr[1]*inside;
+    p = collecting ? real*real+imag*imag : 0;
+    mist_on && bin > 0 && bin < half_len ? (
+      diffuse(mem,rot,bin,real,imag);
+      real += mist_wet*(0.62*mem[0]-real);
+      imag += mist_wet*(0.62*mem[1]-imag);
+    ) : mist_on ? (
+      real *= 1-mist_wet; imag *= 1-mist_wet;
+    );
+    ptr[0] = ptr[0]*outside+real*body_mix;
+    ptr[1] = ptr[1]*outside+imag*body_mix;
+    p;
+  );
+);
+
+// Choose a frequency from the gated power distribution. The oscillator starts
+// relative to the centre of the window, at the scheduled time within this hop.
+function new_drop(total,offset) local(lo,hi,mid,q,hz,amp,v,pan,life) (
+  q = random_unit()*total;
+  lo = 0; hi = half_len;
+  while(lo < hi) (
+    mid = (lo+hi)>>1;
+    cumulative[mid] > q ? hi = mid : lo = mid+1;
+  );
+  hz = lo*hz_step;
+  life = length_ms*ms*(0.62+0.38*random_unit());
+  pan = (random_unit()-0.5)*spread_pc*0.02;
+  amp = 1.65*sqrt(total)/fft_len;
+  v = voices+nvoices*voice_size;
+  v[0] = half_len+floor(offset*srate);
+  v[1] = 0;                               // oscillator phase
+  v[2] = twopi*hz/srate;
+  v[3] = 0;                               // pitch glide
+  v[4] = 1-exp(-5/life);
+  v[5] = exp(-log(1000)/life);
+  v[6] = 1;                               // decay
+  v[7] = amp*sqrt(1-pan);
+  v[8] = amp*sqrt(1+pan);
+  v[9] = drop_bend;
+  nvoices += 1;
+);
+
+function render_drops() local(k,v,sig) (
+  drop_l = drop_r = 0;
+  k = 0;
+  while(k < nvoices) (
+    v = voices+k*voice_size;
+    v[0] > 0 ? v[0] -= 1 : (
+      sig = sin(v[1])*v[6]*min(1,v[3]*22);
+      v[1] += v[2]*(1+v[9]*v[3]);
+      v[1] >= twopi ? v[1] -= twopi;
+      v[3] += (1-v[3])*v[4];
+      v[6] *= v[5];
+      drop_l += sig*v[7]; drop_r += sig*v[8];
+    );
+    v[6] < 0.0001 ? (
+      nvoices -= 1;
+      k < nvoices ? memcpy(v,voices+nvoices*voice_size,voice_size);
+    ) : k += 1;
+  );
+);
+
+function run_frame() local(a,b,k,j,cf,bw,edge_l,edge_h,low,high,total,pl,pr) (
+  analyse(spec_l,in_l); analyse(spec_r,in_r);
+  key_source == 1 ? (
+    analyse(aux_l,key_l); analyse(aux_r,key_r);
+    a = aux_l; b = aux_r;
+  ) : (a = spec_l; b = spec_r;);
+  listen == 4 ? (
+    key_source == 1 ? (
+      memcpy(spec_l,a,fft_len+2); memcpy(spec_r,b,fft_len+2);
+    );
+  ) : (
+    sin_phase = sin(phase); cos_phase = cos(phase);
+    detect(a,b);
+    cf = min(20000,center_hz*2^(center_mod*sin_phase));
+    bw = max(10,0.5*width_hz*(1+0.01*width_mod*cos_phase));
+    edge_l = cf <= bw ? -1 : (cf-bw)/hz_step;
+    edge_h = cf+bw >= min(20000,srate*0.5) ? half_len+1 : (cf+bw)/hz_step;
+    body_mix = 1-drop_target;
+    isolate_water = listen == 5 || listen == 6;
+    collecting = drop_target > 0 && until_drop < dt && nvoices < max_voices;
+    total = k = j = 0;
+    loop(num_bins,
+      low = max(0,min(1,0.5+0.5*(edge_l-k)));
+      high = max(0,min(1,0.5+0.5*(k-edge_h)));
+      pass = 1-low-high;
+      outside = isolate_water ? 0 : low*low_gain+high*high_gain;
+      pl = process_bin(spec_l+j,mist_l+j,rot_l+j,k,mask_l[k]);
+      pr = process_bin(spec_r+j,mist_r+j,rot_r+j,k,right_mask[k]);
+      collecting ? (
+        total += (pl+pr)*drop_weight[k];
+        cumulative[k] = total;
+      );
+      k += 1; j += 2;
+    );
+    collecting && total*calibration > 0.000000000001 ? (
+      while(until_drop < dt && nvoices < max_voices) (
+        new_drop(total,until_drop);
+        until_drop += (0.32+1.36*random_unit())/density;
+      );
+    );
+  );
+  synthesise(spec_l,out_l); synthesise(spec_r,out_r);
+);
+
+// Average the safe gains over a 1 ms lookahead. Both peak blocks cover
+// the delayed sample for the entire averaging window.
+lim_release = 1-exp(-1/(55*ms));
+function protect(l,r) local(pk,goal,cut) (
+  lim_pos == 0 ? (old_peak = new_peak; new_peak = 0;);
+  new_peak = max(new_peak,max(abs(l),abs(r)));
+  pk = max(old_peak,new_peak);
+  goal = pk > ceiling ? ceiling/pk : 1;
+  cut = 1-goal;
+  cut_sum += cut-limit_buf[lim_pos];
+  limit_buf[lim_pos] = cut;
+  goal = min(1,max(0,1-cut_sum/span));
+  lim_gain = min(goal,lim_gain+lim_release*(1-lim_gain));
+  spl0 = delay_l[lim_pos]*lim_gain;
+  spl1 = delay_r[lim_pos]*lim_gain;
+  delay_l[lim_pos] = l; delay_r[lim_pos] = r;
+  lim_pos += 1; lim_pos >= span ? lim_pos = 0;
+);
+
+function glide(x,t) ( abs(x-t) < 0.00000001 ? t : x+slew*(t-x); );
+
+// Advance hold and release across silence without running empty FFTs.
+function wake(st) local(elapsed) (
+  loop(num_bins,
+    elapsed = idle_frames-st[2];
+    elapsed > 0 ? (
+      st[0] *= (1-release_step)^elapsed;
+      st[1] = 0;
+    );
+    st[2] = max(0,-elapsed);
+    st += 3;
+  );
+);
+
+function tick() local(beats,bar,hz) (
+  hz = speed_hz;
+  sync_div > 0 ? (
+    bar = ts_num > 0 && ts_denom > 0 ? 4*ts_num/ts_denom : 4;
+    beats = sync_div == 1 ? 0.25 : sync_div == 2 ? 1/3 : sync_div == 3 ? 0.5 :
+            sync_div == 4 ? 2/3 : sync_div == 5 ? 1 : sync_div == 6 ? 2 :
+            bar*2^(sync_div-7);
+    hz = (tempo > 0 ? tempo : 120)/(60*beats);
+  );
+  signal_seen ? (
+    live_frames = 4+tail_frames;
+    signal_seen = 0;
+  );
+  mix_now === 0 && mix_target === 0 ? (
+    !sleeping ? (
+      memset(out_l,0,2*8192);
+      memset(state_l,0,voices-state_l);
+      nvoices = live_frames = 0;
+      sleeping = 1;
+    );
+  ) : (
+    sleeping ? (sleeping = 0; live_frames = max(4,live_frames););
+    live_frames > 0 ? (
+      idle_frames > 0 ? (
+        wake(state_l);
+        link < 1 ? wake(state_r);
+        idle_frames = 0;
+      );
+      run_frame();
+      live_frames -= 1;
+      live_frames == 0 && mist_on ? memset(mist_l,0,voices-mist_l);
+    ) : idle_frames += 1;
+  );
+  phase += twopi*dt*hz;
+  phase -= twopi*floor(phase/twopi);
+  until_drop = max(0,until_drop-dt);
+);
+
+settings();
+
+@slider
+settings();
+
+@sample
+dry_l = in_l[pos]; dry_r = in_r[pos];
+wet_l = out_l[pos]; wet_r = out_r[pos];
+out_l[pos] = out_r[pos] = 0;
+in_l[pos] = spl0; in_r[pos] = spl1;
+key_l[pos] = spl2; key_r[pos] = spl3;
+abs(spl0)+abs(spl1) > 10^-14 ||
+    (key_source == 1 && abs(spl2)+abs(spl3) > 10^-14) ? signal_seen = 1;
+
+warmup > 0 ? warmup -= 1 : (
+  dry_now = glide(dry_now,dry_target);
+  mix_now = glide(mix_now,mix_target);
+);
+gain_now = glide(gain_now,gain_target);
+ceiling = glide(ceiling,ceil_target);
+drop_now = glide(drop_now,drop_target);
+nvoices > 0 || abs(dc_l)+abs(dc_r) > 10^-15 ? (
+  render_drops();
+  dc_l += dc_step*(drop_l-dc_l); dc_r += dc_step*(drop_r-dc_r);
+  wet_l += drop_now*(drop_l-dc_l); wet_r += drop_now*(drop_r-dc_r);
+);
+// Fade before replacing the overlap buffers on a resolution change.
+started = 1;
+resize ? (
+  fade_gain = max(0,fade_gain-fade_step);
+  fade_gain <= 0 ? settings();
+) : fade_gain < 1 ? fade_gain = min(1,fade_gain+fade_step);
+trim = gain_now*fade_gain;
+protect((dry_l*dry_now+mix_now*wet_l)*trim,(dry_r*dry_now+mix_now*wet_r)*trim);
+pos = (pos+1)&wrap;
+filled += 1;
+filled == hop ? (filled = 0; tick(););

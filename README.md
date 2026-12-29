@@ -51,6 +51,7 @@ The effects are grouped by category, as in ReaPack's package browser. In REAPER'
 ### Filter
 
 - **BP Smear**: a dispersion effect, which delays each frequency by a different amount. Classic mode is a zero-latency allpass filter chain with adjustable stages, frequency and Q. Spectral mode is FFT-based, with a delay per octave band, scatter, stereo spread, note tuning with harmonics, and feedback with frequency shift. The delay time can sync to tempo, and there is a dry/wet mix.
+- **BP Spectral Gate** gates, expands or ducks individual frequencies using the input or a sidechain on channels 3/4. Ripple moves the threshold in waves across the spectrum. Mist lets frequencies ring, and Droplets turns them into short tones that bend in pitch. Includes ten presets.
 
 ### OneKnobPlugins/Washout
 
