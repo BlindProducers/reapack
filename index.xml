@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="60fb176e5c372c3eae6baeeed3dd99e65f31c117">
+<index version="1" name="Blind Producers" commit="ad6a0300abe73a9420b77603c863802ca064bead">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -648,6 +648,27 @@ Learn compressor makeup gain and multiband thresholds from the first 10 seconds 
       </version>
     </reapack>
   </category>
+  <category name="Vocoders">
+    <reapack name="BP Vocoder.jsfx" type="effect" desc="BP Vocoder">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 BP Vocoder splits the modulator on channels 1/2 into 4 to 40 frequency bands. The level in each band shapes the corresponding band of the carrier.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab To make a synth follow a vocal, put BP Vocoder on the vocal track, send the synth to channels 3/4 and set Carrier to External.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Noise uses an internal noise generator. Modulator uses the input itself. Pitch Tracking drives an oscillator from the input pitch. Use 48 kHz for Pitch Tracking. At other sample rates the oscillator can play out of tune.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Attack and Release set how quickly the bands respond. Formant shifts the carrier filters up or down by up to 36 semitones.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Stereo uses the same envelopes for both channels. L/R follows each channel independently. Mono combines the two channels.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-29T20:37:05Z">
+        <changelog><![CDATA[First ReaPack release.]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/ad6a0300abe73a9420b77603c863802ca064bead/Vocoders/BP%20Vocoder.jsfx</source>
+      </version>
+    </reapack>
+  </category>
   <metadata>
     <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
 {\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
@@ -707,6 +728,8 @@ ReaPack
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Tape Stop}: a tape stop and tape start effect driven by one automatable parameter, Playrate (100 % to 0 %), with sinc interpolation and an optional resync to the track at 100 %. Useful to end a section or to lead into a drop.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Vocal\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Vocal Strip}: a vocal channel strip with these modules in series: high-pass filter, gate, pitch correction, compressor, de-esser, EQ, saturation, presence and air, doubler, parallel compressor, multiband compressor, delay, reverb, output gain, resonance cut and limiter. Each module has an on/off switch. The compressors learn makeup gain and multiband thresholds from the first 10 seconds of active audio.\sa180\par}
+{\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Vocoders\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Vocoder} shapes a carrier with the sound of a voice or instrument across 4 to 40 bands. Use noise, the input itself, a pitch-tracking oscillator or an external carrier on channels 3/4. Each band has its own level control.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel1 \b \fs32 Scripts\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 Scripts are added to REAPER's Actions list.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Beat Arranger}: an arrangement tool that turns a loop into a full song structure. You define the sections and which tracks play in each, and the script copies the loop's items into place and creates a region for each section. Fully keyboard-operated, with speech output through OSARA.\sa180\par}
