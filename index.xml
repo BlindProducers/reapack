@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="ad6a0300abe73a9420b77603c863802ca064bead">
+<index version="1" name="Blind Producers" commit="52ed031bf97a3a9c97b643b9c09f054eeef7fd5c">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -328,6 +328,25 @@
       <version name="1.1" author="Blind Producers" time="2026-11-30T22:52:31Z">
         <changelog><![CDATA[Renamed controls]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Filter/BP%20Smear.jsfx</source>
+      </version>
+    </reapack>
+    <reapack name="BP Spectral Gate.jsfx" type="effect" desc="BP Spectral Gate">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Gate, expand or duck individual frequencies. Set separate levels above and below the threshold and outside the selected band. Use channels 3/4 to open the gate from another track.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Ripple moves the threshold in waves across the spectrum.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Mist lets the gated frequencies ring. Droplets turns them into short tones that bend in pitch.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Listen isolates the gate bands, sidechain and water effects.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-29T21:15:15Z">
+        <changelog><![CDATA[Initial release.]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/52ed031bf97a3a9c97b643b9c09f054eeef7fd5c/Filter/BP%20Spectral%20Gate.jsfx</source>
+        <source file="BP Spectral Gate.jsfx.rpl">https://github.com/BlindProducers/reapack/raw/52ed031bf97a3a9c97b643b9c09f054eeef7fd5c/Filter/BP%20Spectral%20Gate.jsfx.rpl</source>
       </version>
     </reapack>
   </category>
@@ -708,7 +727,8 @@ ReaPack
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Experimental\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Reverse Reverb}: a reverse reverb that plays a swell before each item on its track, ending at the item's start. The swell length is synced to tempo or set in milliseconds, with optional pre-echoes, tempo-synced tremolo and filter sweep. The reverb has decay, damping, low cut and width controls and a dry/wet mix. Latency equals the swell length, up to 5.3 s at 48 kHz. Useful to lead into a vocal phrase or a drop.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Filter\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Smear}: a dispersion effect, which delays each frequency by a different amount. Classic mode is a zero-latency allpass filter chain with adjustable stages, frequency and Q. Spectral mode is FFT-based, with a delay per octave band, scatter, stereo spread, note tuning with harmonics, and feedback with frequency shift. The delay time can sync to tempo, and there is a dry/wet mix.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Smear}: a dispersion effect, which delays each frequency by a different amount. Classic mode is a zero-latency allpass filter chain with adjustable stages, frequency and Q. Spectral mode is FFT-based, with a delay per octave band, scatter, stereo spread, note tuning with harmonics, and feedback with frequency shift. The delay time can sync to tempo, and there is a dry/wet mix.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Spectral Gate} gates, expands or ducks individual frequencies using the input or a sidechain on channels 3/4. Ripple moves the threshold in waves across the spectrum. Mist lets frequencies ring, and Droplets turns them into short tones that bend in pitch. Includes ten presets.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 OneKnobPlugins/Washout\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Dotted Telephone Flutter}: a one-knob washout effect. The Wash control brings in a tempo-synced dotted-eighth delay, a reverb, a band-pass filter that narrows to 420 Hz to 2.5 kHz, a tremolo and, above 72 %, a flanger, with level compensation. Useful for transitions: automate Wash at the end of a section.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Pitch\par}
