@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="52ed031bf97a3a9c97b643b9c09f054eeef7fd5c">
+<index version="1" name="Blind Producers" commit="c3fdf2e5f704ad03ba5e85720e7de4ea6b42b824">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -588,6 +588,26 @@ Follow MIDI events at their sample positions. Held keys follows the last key pre
         <source>https://github.com/BlindProducers/reapack/raw/1958ff59ecddcf2203e15b3983fd2c7a831cf464/Stereo/BP%20Imager.jsfx</source>
       </version>
     </reapack>
+    <reapack name="BP Widendat.jsfx" type="effect" desc="BP Widendat">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Widen a mono or stereo sound with a single short delay. BP Widendat adds the delayed signal to both channels with opposite polarity. At 0 dB Output in Stereo mode, the mono sum stays unchanged. The dry signal has no added latency.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Set Delay from 0.1 to 40 ms. Invert delayed channel switches which side gets the inverted copy.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Width sets the level of the delayed copy. Mix blends the effect with the input.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Low cut and High cut filter only the delayed copy. Filter slope applies to both cuts.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Listen switches between Stereo, Mono and Added side. Added side plays the widening signal alone through both speakers.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Widening can raise peaks. Use Output to adjust the level.\sa180\par}
+}
+]]></description>
+      </metadata>
+      <version name="1.0" author="Blind Producers" time="2026-12-30T11:33:22Z">
+        <changelog><![CDATA[Initial release.]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/c3fdf2e5f704ad03ba5e85720e7de4ea6b42b824/Stereo/BP%20Widendat.jsfx</source>
+      </version>
+    </reapack>
   </category>
   <category name="Time">
     <reapack name="BP Halftime.jsfx" type="effect" desc="BP Halftime">
@@ -742,7 +762,8 @@ ReaPack
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Throws} sends individual words or phrases to four slots. Choose Telephone, Wide, Ping Pong or Slap Delay, or Glacier Reverb with a de-esser on its input. Automate each send independently and let the echoes and reverb ring out.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Stereo\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Haas Widener}: a mono-compatible Haas stereo widener. Independent left and right delays (0.1 to 40 ms) are added to the side signal only, so the mono sum equals the input. Width control, and low cut and high cut filters on the widening. Useful to widen a mono synth or a backing vocal.\par}
-{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Imager}: a multiband stereo imager with up to four bands, each with its own width and stereoize amount, and minimum or linear phase crossovers. Stereoize widens mono material with an all-pass filter chain instead of a delay, so it adds no echo or comb filtering. Only the side signal changes, so the mono sum always equals the input's. Correlation readouts for the whole output and each band, and the lowest correlation since playback started, can be read by a screen reader. Listen plays the mono sum or the side alone, and Solo band plays one band. Useful to widen a mix, keep the low end mono or give a mono sound some width.\sa180\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Imager}: a multiband stereo imager with up to four bands, each with its own width and stereoize amount, and minimum or linear phase crossovers. Stereoize widens mono material with an all-pass filter chain instead of a delay, so it adds no echo or comb filtering. Only the side signal changes, so the mono sum always equals the input's. Correlation readouts for the whole output and each band, and the lowest correlation since playback started, can be read by a screen reader. Listen plays the mono sum or the side alone, and Solo band plays one band. Useful to widen a mix, keep the low end mono or give a mono sound some width.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Widendat} widens mono or stereo audio with a single short delay. The delayed copy cancels in mono. Filter the added signal with Low cut and High cut, or hear it on its own with Listen set to Added side.\sa180\par}
 {\pard \ql \f0 \sa180 \li0 \fi0 \outlinelevel2 \b \fs28 Time\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Halftime}: a tempo-synced half-speed effect. It plays a track at half speed or slower (1.5x to 8x, with the pitch falling with the speed) and restarts on the beat grid every 1/32 note to 16 bars, with triplet and dotted lengths, so it stays in time with the song. Reverse playback, crossfade smoothing with Sustain and Percussive modes, a band split that slows only one frequency range, Power with fade in and fade out from instant to 16 bars, and a dry/wet mix. Useful for half-time drops and octave-down layers.\par}
 {\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab {\b BP Tape Stop}: a tape stop and tape start effect driven by one automatable parameter, Playrate (100 % to 0 %), with sinc interpolation and an optional resync to the track at 100 %. Useful to end a section or to lead into a drop.\sa180\par}
