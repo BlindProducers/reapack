@@ -1,0 +1,202 @@
+desc:BP Widendat
+author: Blind Producers
+version: 1.0
+tags: stereo widener delay mid side
+changelog:
+  Initial release.
+about:
+  Widen a mono or stereo sound with a single short delay. BP Widendat adds the delayed signal to both channels with opposite polarity. At 0 dB Output in Stereo mode, the mono sum stays unchanged. The dry signal has no added latency.
+  - Set Delay from 0.1 to 40 ms. Invert delayed channel switches which side gets the inverted copy.
+  - Width sets the level of the delayed copy. Mix blends the effect with the input.
+  - Low cut and High cut filter only the delayed copy. Filter slope applies to both cuts.
+  - Listen switches between Stereo, Mono and Added side. Added side plays the widening signal alone through both speakers.
+  - Widening can raise peaks. Use Output to adjust the level.
+
+slider1:delay_ms=8.93<0.1,40,0.01>Delay (ms)
+slider2:width_pct=82<0,200,1>Width (%)
+slider3:mix_pct=100<0,100,1>Mix (%)
+slider4:invert_ch=0<0,1,1{Left,Right}>Invert delayed channel
+slider5:low_hz=900<20,20000,1:log>Low cut (Hz)
+slider6:high_hz=20000<20,20000,1:log>High cut (Hz)
+slider7:slope_idx=1<0,5,1{6 dB/oct,12 dB/oct,18 dB/oct,24 dB/oct,36 dB/oct,48 dB/oct}>Filter slope
+slider8:trim_db=0<-24,6,0.1>Output (dB)
+slider9:listen_mode=0<0,2,1{Stereo,Mono,Added side}>Listen
+
+in_pin:Left input
+in_pin:Right input
+out_pin:Left output
+out_pin:Right output
+
+@init
+// A single delayed copy of the mid enters the two outputs with opposite signs.
+// The two writes mirror the ring so a fractional read never crosses its boundary.
+ring_len = ceil(0.040 * srate) + 4;
+ring = 0;
+hp = 2 * ring_len;
+lp = hp + 32;
+memset(ring, 0, 2 * ring_len);
+write_pos = 0;
+ext_tail_size = ceil(srate);
+ramp_len = ceil(0.015 * srate);
+fade_step = 1 / ceil(0.005 * srate);
+
+function get_targets()
+(
+  target_delay = max(1, delay_ms * 0.001 * srate);
+  target_send = (invert_ch < 0.5 ? -1 : 1) * width_pct * mix_pct * 0.0001;
+  target_hp = tan($pi * min(low_hz / srate, 0.49));
+  target_lp = tan($pi * min(high_hz / srate, 0.49));
+  target_order = floor(slope_idx + 0.5) + 1;
+  target_order > 4 ? target_order = 2 * target_order - 4;
+  target_gain = 10 ^ (trim_db * 0.05);
+  target_stereo = listen_mode < 0.5;
+  target_solo = listen_mode >= 1.5;
+);
+
+// Four cubic Hermite weights, recalculated only as the delay moves.
+function set_tap(d) local(f)
+(
+  back = floor(d);
+  f = d - back;
+  tap_m = -0.5 * f * (1 - f) * (1 - f);
+  tap_a = 1 + f * f * (1.5 * f - 2.5);
+  tap_b = f * (0.5 + f * (2 - 1.5 * f));
+  tap_c = 0.5 * f * f * (f - 1);
+);
+
+// Each Butterworth pole pair stores damping, three coefficients and two integrators.
+function set_freq(base, g) local(j, a)
+(
+  j = base;
+  loop(pairs,
+    a = 1 / (1 + g * (g + j[0]));
+    j[1] = a;
+    j[2] = g * a;
+    j[3] = g * j[2];
+    j += 6;
+  );
+  g / (1 + g);
+);
+
+function set_slope(n) local(i)
+(
+  order = n;
+  odd = n & 1;
+  pairs = (n - odd) / 2;
+  memset(hp, 0, 64);
+  i = 0;
+  loop(pairs,
+    hp[6*i] = lp[6*i] = 2 * cos((2*i + 1 + odd) * $pi / (2*n));
+    i += 1;
+  );
+  hp_one = set_freq(hp, hp_g);
+  lp_one = set_freq(lp, lp_g);
+);
+
+function filter_side(v) local(j, u, a, b)
+(
+  odd ? (
+    u = hp_one * (v - hp[24]);
+    v -= u + hp[24];
+    hp[24] += 2 * u;
+  );
+  j = hp;
+  loop(pairs,
+    u = v - j[5];
+    a = j[1] * j[4] + j[2] * u;
+    b = j[5] + j[2] * j[4] + j[3] * u;
+    j[4] = 2 * a - j[4];
+    j[5] = 2 * b - j[5];
+    v -= j[0] * a + b;
+    j += 6;
+  );
+  odd ? (
+    u = lp_one * (v - lp[24]);
+    v = u + lp[24];
+    lp[24] += 2 * u;
+  );
+  j = lp;
+  loop(pairs,
+    u = v - j[5];
+    a = j[1] * j[4] + j[2] * u;
+    b = j[5] + j[2] * j[4] + j[3] * u;
+    j[4] = 2 * a - j[4];
+    j[5] = 2 * b - j[5];
+    v = b;
+    j += 6;
+  );
+  v;
+);
+
+get_targets();
+delay_samples = target_delay;
+set_tap(delay_samples);
+hp_g = target_hp;
+lp_g = target_lp;
+set_slope(target_order);
+send = target_send;
+gain = target_gain;
+stereo_amt = target_stereo;
+solo_amt = target_solo;
+slope_gain = 1;
+remaining = 0;
+
+@slider
+get_targets();
+remaining = ramp_len;
+delay_step = (target_delay - delay_samples) / ramp_len;
+hp_step = (target_hp - hp_g) / ramp_len;
+lp_step = (target_lp - lp_g) / ramp_len;
+send_step = (target_send - send) / ramp_len;
+gain_step = (target_gain - gain) / ramp_len;
+stereo_step = (target_stereo - stereo_amt) / ramp_len;
+solo_step = (target_solo - solo_amt) / ramp_len;
+
+@sample
+remaining > 0 ? (
+  remaining -= 1;
+  delay_samples !== target_delay ? (
+    delay_samples = remaining ? delay_samples + delay_step : target_delay;
+    set_tap(delay_samples);
+  );
+  hp_g !== target_hp ? (
+    hp_g = remaining ? hp_g + hp_step : target_hp;
+    hp_one = set_freq(hp, hp_g);
+  );
+  lp_g !== target_lp ? (
+    lp_g = remaining ? lp_g + lp_step : target_lp;
+    lp_one = set_freq(lp, lp_g);
+  );
+  send = remaining ? send + send_step : target_send;
+  gain = remaining ? gain + gain_step : target_gain;
+  stereo_amt = remaining ? stereo_amt + stereo_step : target_stereo;
+  solo_amt = remaining ? solo_amt + solo_step : target_solo;
+  // Discard the filter tail when the send reaches zero. Keep the delay line live.
+  remaining == 0 && send === 0 && send_step !== 0 ? set_slope(target_order);
+);
+
+// Fade only the added side across changes in filter order.
+order != target_order ? (
+  slope_gain = max(0, slope_gain - fade_step);
+  slope_gain <= 0 ? set_slope(target_order);
+) : slope_gain < 1 ? slope_gain = min(1, slope_gain + fade_step);
+
+mid = (spl0 + spl1) * 0.5;
+ring[write_pos] = ring[write_pos + ring_len] = mid;
+added = 0;
+send !== 0 ? (
+  pos = ring_len + write_pos - back;
+  delayed = pos[1] * tap_m + pos[0] * tap_a + pos[-1] * tap_b + pos[-2] * tap_c;
+  added = filter_side(delayed) * send * slope_gain;
+);
+write_pos += 1;
+write_pos >= ring_len ? write_pos = 0;
+
+stereo_amt == 1 ? (
+  spl0 = (spl0 + added) * gain;
+  spl1 = (spl1 - added) * gain;
+) : (
+  center = mid * (1 - stereo_amt - solo_amt) + added * solo_amt;
+  spl0 = (center + stereo_amt * (spl0 + added)) * gain;
+  spl1 = (center + stereo_amt * (spl1 - added)) * gain;
+);
