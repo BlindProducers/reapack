@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="Blind Producers" commit="c3fdf2e5f704ad03ba5e85720e7de4ea6b42b824">
+<index version="1" name="Blind Producers" commit="f13ff6024a55d485c022fb00e5f92c849e665b44">
   <category name="Bass">
     <reapack name="BP Bass Enhancer.jsfx" type="effect" desc="BP Bass Enhancer">
       <metadata>
@@ -527,6 +527,10 @@ Follow MIDI events at their sample positions. Held keys follows the last key pre
         <changelog><![CDATA[Initial release]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/a65f1f62fd649271686c69af68cea32e01c824e4/Space/BP%20Glacier.jsfx</source>
       </version>
+      <version name="1.1" author="Blind Producers" time="2026-12-31T10:09:45Z">
+        <changelog><![CDATA[New sounds enter the reverb at full level even when the tail is loud. Peaks can exceed 0 dBFS.]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/f13ff6024a55d485c022fb00e5f92c849e665b44/Space/BP%20Glacier.jsfx</source>
+      </version>
     </reapack>
     <reapack name="BP Throws.jsfx" type="effect" desc="BP Throws">
       <metadata>
@@ -546,6 +550,10 @@ Follow MIDI events at their sample positions. Held keys follows the last key pre
       <version name="1.4" author="Blind Producers" time="2026-12-22T10:08:34Z">
         <changelog><![CDATA[First ReaPack release.]]></changelog>
         <source>https://github.com/BlindProducers/reapack/raw/fc1ee920b473c788a6242e184ff2abdd23bde847/Space/BP%20Throws.jsfx</source>
+      </version>
+      <version name="1.5" author="Blind Producers" time="2026-12-31T10:09:45Z">
+        <changelog><![CDATA[Loud peaks no longer duck echoes or reverb tails. A loud tail no longer reduces the send to Glacier Reverb. The combined output can exceed 0 dBFS.]]></changelog>
+        <source>https://github.com/BlindProducers/reapack/raw/f13ff6024a55d485c022fb00e5f92c849e665b44/Space/BP%20Throws.jsfx</source>
       </version>
     </reapack>
   </category>
