@@ -1,9 +1,9 @@
 desc:BP Glacier
 author: Blind Producers
-version: 1.0
+version: 1.1
 tags: reverb freeze granular grains ambient hall room modulation
 changelog:
-  Initial release
+  New sounds enter the reverb at full level even when the tail is loud. Peaks can exceed 0 dBFS.
 about:
   An algorithmic reverb with modulation, freeze and a granular section. It goes from a short room to very long tails.
   - Reverb: size, decay, pre-delay, diffusion, damping, modulation depth and rate, low cut and high cut filters, and width.
@@ -77,12 +77,10 @@ out_pin:right output
 // Grain level is normalized by the expected overlap. Grains into reverb feeds them back into the
 // diffuser. Freeze stops the feed too, so a frozen tail stays as it is while grains play over it.
 //
-// Guards: while the reverb is above -9 dBFS RMS (averaged over 100 ms), everything entering the
-// tank is turned down to hold it there, so very long decays with loud sustained input can't build up
-// without limit. Grains fed back into a long reverb can grow on their own however quiet the input is,
-// so the feed is also turned down while the reverb is more than 6 dB above the input's level
+// Grains fed back into a long reverb can grow on their own even with quiet input,
+// so the feed is turned down while the reverb is more than 6 dB above the input level
 // (50 ms attack, 2 s release): the cloud follows the input and dies away at the Decay time once it
-// stops. At ordinary levels and decay times neither does anything.
+// stops.
 
 ext_tail_size = -1;
 first = 1;
@@ -317,7 +315,7 @@ v0.gr_reset(); v1.gr_reset(); v2.gr_reset(); v3.gr_reset(); v4.gr_reset(); v5.gr
 v8.gr_reset(); v9.gr_reset(); v10.gr_reset(); v11.gr_reset(); v12.gr_reset(); v13.gr_reset(); v14.gr_reset(); v15.gr_reset();
 hpl.svf_reset(); hpr.svf_reset(); lpl.svf_reset(); lpr.svf_reset();
 wpos = 0; dpos = 0; pw = 0; gw = 0;
-sf = 0; sfe = 0; mde = 0; pde = 0; phe = 0; oce = 0; gde = 0;
+sf = 0; sfe = 0; mde = 0; pde = 0; phe = 0; oce = 0;
 dcx1 = 0; dcy1 = 0; dcx2 = 0; dcy2 = 0;
 gactive = 0; gnext = 0; gcount = 0; genv = 0; ienv = 0; gfl = 0; gfr = 0; gsl = 0; gsr = 0;
 
@@ -405,12 +403,6 @@ gnorm = SQ2 * min(1, 1 / sqrt(max(t, 0.000001)));
 gspawn = p_grains == 1 || (p_grains == 2 && phe > 0.01);
 gwb = wtab + p_gshape * WTS;
 
-// guard: holds the reverb at -9 dBFS RMS at most
-gd0 = first ? 1 : gde;
-t = 0.1225 / (genv + 0.0000000001);   // (0.35 / rms)^2
-gde = min(1, t * t);                  // turned down 4 dB per dB above, so feedback settles close to the limit
-gdg = gd0; gdi = (gde - gd0) / bs;
-
 first = 0;
 
 @sample
@@ -465,8 +457,7 @@ t = l0.y; l0.y = t + l8.y; l8.y = t - l8.y; t = l1.y; l1.y = t + l9.y; l9.y = t 
 t = l2.y; l2.y = t + l10.y; l10.y = t - l10.y; t = l3.y; l3.y = t + l11.y; l11.y = t - l11.y;
 t = l4.y; l4.y = t + l12.y; l12.y = t - l12.y; t = l5.y; l5.y = t + l13.y; l13.y = t - l13.y;
 t = l6.y; l6.y = t + l14.y; l14.y = t - l14.y; t = l7.y; l7.y = t + l15.y; l15.y = t - l15.y;
-t = 0.70710678 * ig * gdg;
-gdg += gdi;
+t = 0.70710678 * ig;
 a0 *= t; a1 *= t; a2 *= t; a3 *= t; a4 *= t; a5 *= t; a6 *= t; a7 *= t;
 l0.tk_write(a0); l1.tk_write(a1); l2.tk_write(a2); l3.tk_write(a3); l4.tk_write(a4); l5.tk_write(a5); l6.tk_write(a6); l7.tk_write(a7);
 l8.tk_write(-a0); l9.tk_write(-a1); l10.tk_write(-a2); l11.tk_write(-a3); l12.tk_write(-a4); l13.tk_write(-a5); l14.tk_write(-a6); l15.tk_write(-a7);

@@ -1,9 +1,9 @@
 desc:BP Throws
 author: Blind Producers
-version: 1.4
+version: 1.5
 tags: delay reverb throw vocal tempo
 changelog:
-  First ReaPack release.
+  Loud peaks no longer duck echoes or reverb tails. A loud tail no longer reduces the send to Glacier Reverb. The combined output can exceed 0 dBFS.
 about:
   Send individual words or phrases to four delay or reverb slots. Automate a slot's level up for a word and back to zero to let the tail ring out. The dry signal stays at its original level.
   - Sliders 1 to 4 set the send levels. All start at zero. Sliders 5 to 8 select the effect for each slot. Slots using the same effect share its settings.
@@ -78,8 +78,6 @@ send_step = 1 / max(1, floor(0.003 * srate));
 fade_step = 1 / max(1, floor(0.020 * srate));
 param_samples = max(1, floor(0.010 * srate));
 offset_step = 1 / param_samples;
-release_step = 1 - exp(-1 / (0.080 * srate));
-wet_gain = 1;
 
 // Reserve Glacier's buffers first. At sample rates above 192 kHz,
 // shorten the maximum delay division to fit the JSFX memory limit.
@@ -508,7 +506,7 @@ SQ2 = sqrt(2);
 HS8 = 1 / sqrt(8);
 KS = 1 - exp(-1 / (0.02 * srate));     // 20 ms smoothing for gains
 DCR = 1 - 2 * $pi * 5 / srate;
-KENV = 1 - exp(-1 / (0.1 * srate));   // guard: 100 ms average of the reverb's power
+gl_tail_coeff = 1 - exp(-1 / (0.1 * srate));  // 100 ms average for tail detection
 rseed = 20261126;
 function rnd01() ( rseed *= 16807; rseed -= floor(rseed / 2147483647) * 2147483647; rseed / 2147483647; );
 function shuffle(a, cnt) local(i, j, t) (
@@ -792,12 +790,6 @@ function glacier_block() local(t, u) (
   wdt = p_width / 100;
   first ? wd = wdt;
 
-  // Limit energy entering the tank above -9 dBFS RMS.
-  gd0 = first ? 1 : gde;
-  t = 0.1225 / (genv + 0.0000000001);   // (0.35 / rms)^2
-  gde = min(1, t * t);                  // turned down 4 dB per dB above, so feedback settles close to the limit
-  gdg = gd0; gdi = (gde - gd0) / bs;
-
   first = 0;
 );
 function glacier_sample(inl, inr) local(t, u, di, f, q, q1, look, yl, yr, wl, wr, revl, revr) (
@@ -856,8 +848,7 @@ function glacier_sample(inl, inr) local(t, u, di, f, q, q1, look, yl, yr, wl, wr
   t = l2.y; l2.y = t + l10.y; l10.y = t - l10.y; t = l3.y; l3.y = t + l11.y; l11.y = t - l11.y;
   t = l4.y; l4.y = t + l12.y; l12.y = t - l12.y; t = l5.y; l5.y = t + l13.y; l13.y = t - l13.y;
   t = l6.y; l6.y = t + l14.y; l14.y = t - l14.y; t = l7.y; l7.y = t + l15.y; l15.y = t - l15.y;
-  t = 0.70710678 * gdg;
-  gdg += gdi;
+  t = 0.70710678;
   a0 *= t; a1 *= t; a2 *= t; a3 *= t; a4 *= t; a5 *= t; a6 *= t; a7 *= t;
   l0.tk_write(a0); l1.tk_write(a1); l2.tk_write(a2); l3.tk_write(a3); l4.tk_write(a4); l5.tk_write(a5); l6.tk_write(a6); l7.tk_write(a7);
   l8.tk_write(-a0); l9.tk_write(-a1); l10.tk_write(-a2); l11.tk_write(-a3); l12.tk_write(-a4); l13.tk_write(-a5); l14.tk_write(-a6); l15.tk_write(-a7);
@@ -865,7 +856,7 @@ function glacier_sample(inl, inr) local(t, u, di, f, q, q1, look, yl, yr, wl, wr
   sf += sfi; mdep += mdi; oc += oci;
 
   t = 0.5 * (revl * revl + revr * revr);
-  genv += (t - genv) * KENV;
+  gl_tail_power += (t - gl_tail_power) * gl_tail_coeff;
 
   wd += (wdt - wd) * KS;
   wl = revl; wr = revr;
@@ -921,7 +912,7 @@ gl_active ? (
   !gl_remaining ? first = 1;
   glacier_block();
   // A longer decay set during a tail can outlast the original estimate.
-  gl_remaining > 0 && gl_remaining <= samplesblock && genv > 0.00000000000001 ?
+  gl_remaining > 0 && gl_remaining <= samplesblock && gl_tail_power > 0.00000000000001 ?
     gl_remaining += ceil(0.25 * srate);
   ext_tail_size = max(ext_tail_size, max(gl_lifetime, gl_remaining));
 );
@@ -955,15 +946,6 @@ gl_active ? (
     gl_remaining -= 1;
   );
 );
-tel.filter_tail > 0 || haas_tail > 0 || gl_remaining > 0 || ping.filter_tail > 0 || slap.filter_tail > 0 ||
-wet_l !== 0 || wet_r !== 0 ? (
-  // Keep the dry signal intact. Reduce only the returns on overload.
-  wet_gain < 1 ? wet_gain += release_step * (1 - wet_gain);
-  abs(wet_l * wet_gain) + sign(wet_l) * spl0 > 1 && abs(wet_l) > 0.0000000001 ?
-    wet_gain = max(0, (sign(wet_l) - spl0) / wet_l);
-  abs(wet_r * wet_gain) + sign(wet_r) * spl1 > 1 && abs(wet_r) > 0.0000000001 ?
-    wet_gain = max(0, (sign(wet_r) - spl1) / wet_r);
-  spl0 += wet_gain * wet_l;
-  spl1 += wet_gain * wet_r;
-) : wet_gain = 1;
+spl0 += wet_l;
+spl1 += wet_r;
 frame += 1;
